@@ -5,7 +5,7 @@
     {
       "name": "sdd-skills",
       "source": "./",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "description": "SDD на русском: спецификация, технический план, реализация и ревью.",
       "category": "developer-tools",
       "tags": ["sdd", "skills"]

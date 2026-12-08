@@ -3,9 +3,17 @@ import assert from 'node:assert/strict';
 import { readFile, readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { copies, sync } from '../tools/sync-shared.mjs';
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const root = process.env.SDD_PLUGIN_ROOT
+  ? path.resolve(process.env.SDD_PLUGIN_ROOT)
+  : path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const requiredReferences = {
+  'sdd-spec': ['process.md', 'document-checks.md', 'domains.md'],
+  'sdd-plan': ['process.md', 'document-checks.md', 'testing.md', 'coverage.md', 'environment.md', 'domains.md'],
+  'sdd-execute': ['process.md', 'testing.md', 'coverage.md', 'environment.md', 'review-protocol.md', 'domains.md'],
+  'sdd-review': ['process.md', 'document-checks.md', 'testing.md', 'coverage.md', 'environment.md', 'review-protocol.md', 'domains.md'],
+};
+const shared = await files(path.join(root, 'shared'));
 
 async function files(dir) {
   const result = [];
@@ -17,7 +25,7 @@ async function files(dir) {
   return result;
 }
 
-for (const name of Object.keys(copies)) {
+for (const name of Object.keys(requiredReferences)) {
   test(`Переносимость, метаданные и ссылки ${name}`, async () => {
     const dir = path.join(root, 'skills', name);
     const skill = await readFile(path.join(dir, 'SKILL.md'), 'utf8');
@@ -36,7 +44,7 @@ for (const name of Object.keys(copies)) {
     const length = JSON.parse(short[1]).length;
     assert.ok(length >= 25 && length <= 64);
     assert.ok(ui.includes(`$${name}`));
-    const packaged = await files(dir);
+    const packaged = [...await files(dir), ...shared];
     const links = new Map();
     for (const file of packaged) {
       if (!file.endsWith('.md')) continue;
@@ -47,17 +55,17 @@ for (const name of Object.keys(copies)) {
         if (/^(https?:|#)/.test(target)) continue;
         assert.ok(!target.includes('\\'), `Windows-путь в ссылке: ${file}`);
         const resolved = path.resolve(path.dirname(file), target.split('#')[0]);
-        assert.ok(resolved.startsWith(dir + path.sep), `Ссылка вне переносимого пакета: ${file}: ${target}`);
+        assert.ok(resolved.startsWith(root + path.sep), `Ссылка вне плагина: ${file}: ${target}`);
         assert.ok((await stat(resolved)).isFile(), `Ссылка не на файл: ${target}`);
         targets.push(resolved);
       }
       links.set(file, targets);
     }
-    for (const reference of copies[name]) {
-      assert.ok(links.get(path.join(dir, 'SKILL.md')).includes(path.join(dir, 'references', reference)),
+    for (const reference of requiredReferences[name]) {
+      assert.ok(links.get(path.join(dir, 'SKILL.md')).includes(path.join(root, 'shared', 'references', reference)),
         `Общий материал недоступен напрямую: ${reference}`);
     }
-    // Условные материалы доступны через указатель; копия без ссылки бесполезна.
+    // Частные материалы и общие темы доступны через указатели скилла.
     const reachable = new Set();
     const pending = [path.join(dir, 'SKILL.md')];
     while (pending.length) {
@@ -66,10 +74,49 @@ for (const name of Object.keys(copies)) {
       reachable.add(file);
       pending.push(...(links.get(file) ?? []));
     }
-    for (const file of packaged.filter(file => file.includes(`${path.sep}references${path.sep}`) || file.includes(`${path.sep}assets${path.sep}`))) {
+    const needed = packaged.filter(file => !shared.includes(file) && (file.includes(`${path.sep}references${path.sep}`) || file.includes(`${path.sep}assets${path.sep}`)));
+    needed.push(...shared.filter(file => path.basename(file).startsWith('domain-')));
+    for (const file of needed) {
       assert.ok(reachable.has(file), `Материал недоступен по ссылкам скилла: ${file}`);
     }
   });
 }
 
-test('Общие правила совпадают с единым источником', async () => { await sync(true); });
+test('Общие материалы хранятся только в shared', async () => {
+  const contents = new Map(await Promise.all(shared.map(async file => [(await readFile(file)).toString('base64'), file])));
+  for (const file of await files(path.join(root, 'skills'))) {
+    const duplicate = contents.get((await readFile(file)).toString('base64'));
+    assert.ok(!duplicate, `Копия общего материала: ${file} = ${duplicate}`);
+    const relative = path.relative(path.dirname(path.dirname(file)), file);
+    if (relative.startsWith('references' + path.sep)) {
+      assert.ok(!shared.some(source => path.basename(source) === path.basename(file)), `Локальная версия общего материала: ${file}`);
+    }
+  }
+});
+
+test('Каждый общий материал достижим из точки входа скилла', async () => {
+  const pending = Object.keys(requiredReferences).map(name => path.join(root, 'skills', name, 'SKILL.md'));
+  const reachable = new Set();
+  while (pending.length) {
+    const file = pending.pop();
+    if (reachable.has(file)) continue;
+    reachable.add(file);
+    if (!file.endsWith('.md')) continue;
+    for (const [, target] of (await readFile(file, 'utf8')).matchAll(/\]\(([^)]+)\)/g)) {
+      if (!/^(https?:|#)/.test(target)) pending.push(path.resolve(path.dirname(file), target.split('#')[0]));
+    }
+  }
+  for (const file of shared) assert.ok(reachable.has(file), `Общий материал недоступен: ${file}`);
+});
+
+test('Версии и корни скиллов в манифестах согласованы', async () => {
+  const readJson = async file => JSON.parse(await readFile(path.join(root, file), 'utf8'));
+  const plugin = await readJson('plugin.json');
+  for (const manifest of ['.codex-plugin/plugin.json', '.zcode-plugin/plugin.json']) {
+    const actual = await readJson(manifest);
+    assert.equal(actual.version, plugin.version);
+    assert.equal(actual.skills, './skills/');
+  }
+  const marketplace = await readJson('marketplace.json');
+  assert.equal(marketplace.plugins.find(entry => entry.name === plugin.name).version, plugin.version);
+});
