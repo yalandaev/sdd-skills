@@ -1,0 +1,13 @@
+{
+  "name": "sdd-skills",
+  "version": "1.0.1",
+  "description": "SDD на русском: спецификация, технический план, реализация и ревью.",
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "SDD Skills",
+    "shortDescription": "Спецификация, план, реализация и ревью",
+    "category": "Developer Tools",
+    "capabilities": ["Read", "Write", "Interactive"],
+    "defaultPrompt": ["Используй sdd-spec, чтобы подготовить спецификацию изменения."]
+  }
+}

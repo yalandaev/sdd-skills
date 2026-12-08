@@ -1,0 +1,38 @@
+# Учебная SDL; схема не реализует авторизацию или идемпотентность сама.
+# Query обязателен. Mutation оставляйте только при наличии таких операций.
+schema {
+  query: Query
+  mutation: Mutation
+}
+
+type Query {
+  "Возвращает доступный заказ; null и ошибки описываются в контракте операции."
+  order(id: ID!): Order
+}
+
+type Mutation {
+  "Отменяет доступный заказ по правилам домена."
+  cancelOrder(input: CancelOrderInput!): CancelOrderPayload!
+}
+
+input CancelOrderInput {
+  orderId: ID!
+  "Пример доменного ключа повтора; область, срок и конфликт payload задаёт контракт."
+  requestId: ID!
+}
+
+type CancelOrderPayload {
+  order: Order
+  "В примере доменный отказ возвращается здесь, технические ошибки — по правилам API."
+  rejection: String
+}
+
+type Order {
+  id: ID!
+  status: OrderStatus!
+}
+
+enum OrderStatus {
+  ACCEPTED
+  CANCELLED
+}

@@ -1,0 +1,4 @@
+interface:
+  display_name: "SDD: ревью"
+  short_description: "Независимая проверка документов и реализации"
+  default_prompt: "Используй $sdd-review для проверки указанной версии изменения."

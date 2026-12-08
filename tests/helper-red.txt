@@ -1,0 +1,470 @@
+TAP version 13
+# Subtest: init-state: creates isolated state, prints its absolute Bash path, and preserves ledger on repeated init
+not ok 1 - init-state: creates isolated state, prints its absolute Bash path, and preserves ledger on repeated init
+  ---
+  duration_ms: 2.4123
+  type: 'test'
+  location: 'F:\\Dev\\sdd-skills\\tests\\helpers.test.mjs:114:3'
+  failureType: 'testCodeFailure'
+  error: 'initial missing implementation: skills/sdd-execute/scripts/init-state.sh'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///F:/Dev/sdd-skills/tests/helpers.test.mjs:118:14)
+    Test.runInAsyncScope (node:async_hooks:227:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.start (node:internal/test_runner/test:1262:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17)
+  ...
+# Subtest: init-state: changed plan does not overwrite existing checksum or appended progress
+not ok 2 - init-state: changed plan does not overwrite existing checksum or appended progress
+  ---
+  duration_ms: 0.3639
+  type: 'test'
+  location: 'F:\\Dev\\sdd-skills\\tests\\helpers.test.mjs:114:3'
+  failureType: 'testCodeFailure'
+  error: 'initial missing implementation: skills/sdd-execute/scripts/init-state.sh'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///F:/Dev/sdd-skills/tests/helpers.test.mjs:118:14)
+    Test.runInAsyncScope (node:async_hooks:227:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+    Test.run (node:internal/test_runner/test:1467:12)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+  ...
+# Subtest: init-state: absolute plan path works from a nested directory with spaces and Cyrillic
+not ok 3 - init-state: absolute plan path works from a nested directory with spaces and Cyrillic
+  ---
+  duration_ms: 0.2559
+  type: 'test'
+  location: 'F:\\Dev\\sdd-skills\\tests\\helpers.test.mjs:114:3'
+  failureType: 'testCodeFailure'
+  error: 'initial missing implementation: skills/sdd-execute/scripts/init-state.sh'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///F:/Dev/sdd-skills/tests/helpers.test.mjs:118:14)
+    Test.runInAsyncScope (node:async_hooks:227:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+    Test.run (node:internal/test_runner/test:1467:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: init-state: refuses foreign state without its ownership marker and preserves it
+not ok 4 - init-state: refuses foreign state without its ownership marker and preserves it
+  ---
+  duration_ms: 0.262
+  type: 'test'
+  location: 'F:\\Dev\\sdd-skills\\tests\\helpers.test.mjs:114:3'
+  failureType: 'testCodeFailure'
+  error: 'initial missing implementation: skills/sdd-execute/scripts/init-state.sh'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///F:/Dev/sdd-skills/tests/helpers.test.mjs:118:14)
+    Test.runInAsyncScope (node:async_hooks:227:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+    Test.run (node:internal/test_runner/test:1467:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: init-state: refuses damaged existing state instead of silently adopting it
+not ok 5 - init-state: refuses damaged existing state instead of silently adopting it
+  ---
+  duration_ms: 0.3279
+  type: 'test'
+  location: 'F:\\Dev\\sdd-skills\\tests\\helpers.test.mjs:114:3'
+  failureType: 'testCodeFailure'
+  error: 'initial missing implementation: skills/sdd-execute/scripts/init-state.sh'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///F:/Dev/sdd-skills/tests/helpers.test.mjs:118:14)
+    Test.runInAsyncScope (node:async_hooks:227:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+    Test.run (node:internal/test_runner/test:1467:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: init-state: refuses a symlink or Windows junction at .sdd without writing through it
+not ok 6 - init-state: refuses a symlink or Windows junction at .sdd without writing through it
+  ---
+  duration_ms: 0.2272
+  type: 'test'
+  location: 'F:\\Dev\\sdd-skills\\tests\\helpers.test.mjs:114:3'
+  failureType: 'testCodeFailure'
+  error: 'initial missing implementation: skills/sdd-execute/scripts/init-state.sh'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///F:/Dev/sdd-skills/tests/helpers.test.mjs:118:14)
+    Test.runInAsyncScope (node:async_hooks:227:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+    Test.run (node:internal/test_runner/test:1467:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: init-state: rejects a plan outside the Git project
+not ok 7 - init-state: rejects a plan outside the Git project
+  ---
+  duration_ms: 0.192
+  type: 'test'
+  location: 'F:\\Dev\\sdd-skills\\tests\\helpers.test.mjs:114:3'
+  failureType: 'testCodeFailure'
+  error: 'initial missing implementation: skills/sdd-execute/scripts/init-state.sh'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///F:/Dev/sdd-skills/tests/helpers.test.mjs:118:14)
+    Test.runInAsyncScope (node:async_hooks:227:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+    Test.run (node:internal/test_runner/test:1467:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: init-state: rejects an in-project plan outside docs/sdd/<slug>/plan.md
+not ok 8 - init-state: rejects an in-project plan outside docs/sdd/<slug>/plan.md
+  ---
+  duration_ms: 1.0796
+  type: 'test'
+  location: 'F:\\Dev\\sdd-skills\\tests\\helpers.test.mjs:114:3'
+  failureType: 'testCodeFailure'
+  error: 'initial missing implementation: skills/sdd-execute/scripts/init-state.sh'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///F:/Dev/sdd-skills/tests/helpers.test.mjs:118:14)
+    Test.runInAsyncScope (node:async_hooks:227:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+    Test.run (node:internal/test_runner/test:1467:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: task-brief: exact ID, CRLF, nested headings and headings inside both fence styles
+not ok 9 - task-brief: exact ID, CRLF, nested headings and headings inside both fence styles
+  ---
+  duration_ms: 0.271
+  type: 'test'
+  location: 'F:\\Dev\\sdd-skills\\tests\\helpers.test.mjs:114:3'
+  failureType: 'testCodeFailure'
+  error: 'initial missing implementation: skills/sdd-execute/scripts/task-brief.sh'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///F:/Dev/sdd-skills/tests/helpers.test.mjs:118:14)
+    Test.runInAsyncScope (node:async_hooks:227:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+    Test.run (node:internal/test_runner/test:1467:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: task-brief: stops at the next level-1 heading
+not ok 10 - task-brief: stops at the next level-1 heading
+  ---
+  duration_ms: 0.3502
+  type: 'test'
+  location: 'F:\\Dev\\sdd-skills\\tests\\helpers.test.mjs:114:3'
+  failureType: 'testCodeFailure'
+  error: 'initial missing implementation: skills/sdd-execute/scripts/task-brief.sh'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///F:/Dev/sdd-skills/tests/helpers.test.mjs:118:14)
+    Test.runInAsyncScope (node:async_hooks:227:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+    Test.run (node:internal/test_runner/test:1467:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: task-brief: stops at the next level-2 heading
+not ok 11 - task-brief: stops at the next level-2 heading
+  ---
+  duration_ms: 0.2437
+  type: 'test'
+  location: 'F:\\Dev\\sdd-skills\\tests\\helpers.test.mjs:114:3'
+  failureType: 'testCodeFailure'
+  error: 'initial missing implementation: skills/sdd-execute/scripts/task-brief.sh'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///F:/Dev/sdd-skills/tests/helpers.test.mjs:118:14)
+    Test.runInAsyncScope (node:async_hooks:227:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+    Test.run (node:internal/test_runner/test:1467:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: task-brief: stops at the next level-3 heading
+not ok 12 - task-brief: stops at the next level-3 heading
+  ---
+  duration_ms: 0.1983
+  type: 'test'
+  location: 'F:\\Dev\\sdd-skills\\tests\\helpers.test.mjs:114:3'
+  failureType: 'testCodeFailure'
+  error: 'initial missing implementation: skills/sdd-execute/scripts/task-brief.sh'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///F:/Dev/sdd-skills/tests/helpers.test.mjs:118:14)
+    Test.runInAsyncScope (node:async_hooks:227:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+    Test.run (node:internal/test_runner/test:1467:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: task-brief: missing ID returns nonzero and empty stdout even when T-0010 exists
+not ok 13 - task-brief: missing ID returns nonzero and empty stdout even when T-0010 exists
+  ---
+  duration_ms: 0.1844
+  type: 'test'
+  location: 'F:\\Dev\\sdd-skills\\tests\\helpers.test.mjs:114:3'
+  failureType: 'testCodeFailure'
+  error: 'initial missing implementation: skills/sdd-execute/scripts/task-brief.sh'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///F:/Dev/sdd-skills/tests/helpers.test.mjs:118:14)
+    Test.runInAsyncScope (node:async_hooks:227:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+    Test.run (node:internal/test_runner/test:1467:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: task-brief: duplicate IDs return nonzero without leaking a partial brief
+not ok 14 - task-brief: duplicate IDs return nonzero without leaking a partial brief
+  ---
+  duration_ms: 0.1596
+  type: 'test'
+  location: 'F:\\Dev\\sdd-skills\\tests\\helpers.test.mjs:114:3'
+  failureType: 'testCodeFailure'
+  error: 'initial missing implementation: skills/sdd-execute/scripts/task-brief.sh'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///F:/Dev/sdd-skills/tests/helpers.test.mjs:118:14)
+    Test.runInAsyncScope (node:async_hooks:227:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+    Test.run (node:internal/test_runner/test:1467:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: snapshot: stable head and fingerprint; optional repository path; no index or source mutation
+not ok 15 - snapshot: stable head and fingerprint; optional repository path; no index or source mutation
+  ---
+  duration_ms: 0.17
+  type: 'test'
+  location: 'F:\\Dev\\sdd-skills\\tests\\helpers.test.mjs:114:3'
+  failureType: 'testCodeFailure'
+  error: 'initial missing implementation: skills/sdd-execute/scripts/snapshot.sh'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///F:/Dev/sdd-skills/tests/helpers.test.mjs:118:14)
+    Test.runInAsyncScope (node:async_hooks:227:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+    Test.run (node:internal/test_runner/test:1467:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: snapshot: fingerprint changes with unstaged file content
+not ok 16 - snapshot: fingerprint changes with unstaged file content
+  ---
+  duration_ms: 0.1487
+  type: 'test'
+  location: 'F:\\Dev\\sdd-skills\\tests\\helpers.test.mjs:114:3'
+  failureType: 'testCodeFailure'
+  error: 'initial missing implementation: skills/sdd-execute/scripts/snapshot.sh'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///F:/Dev/sdd-skills/tests/helpers.test.mjs:118:14)
+    Test.runInAsyncScope (node:async_hooks:227:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+    Test.run (node:internal/test_runner/test:1467:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: snapshot: fingerprint captures staged content and the index/worktree distinction
+not ok 17 - snapshot: fingerprint captures staged content and the index/worktree distinction
+  ---
+  duration_ms: 0.1848
+  type: 'test'
+  location: 'F:\\Dev\\sdd-skills\\tests\\helpers.test.mjs:114:3'
+  failureType: 'testCodeFailure'
+  error: 'initial missing implementation: skills/sdd-execute/scripts/snapshot.sh'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///F:/Dev/sdd-skills/tests/helpers.test.mjs:118:14)
+    Test.runInAsyncScope (node:async_hooks:227:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+    Test.run (node:internal/test_runner/test:1467:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: snapshot: fingerprint includes untracked contents, not only filenames
+not ok 18 - snapshot: fingerprint includes untracked contents, not only filenames
+  ---
+  duration_ms: 0.1539
+  type: 'test'
+  location: 'F:\\Dev\\sdd-skills\\tests\\helpers.test.mjs:114:3'
+  failureType: 'testCodeFailure'
+  error: 'initial missing implementation: skills/sdd-execute/scripts/snapshot.sh'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///F:/Dev/sdd-skills/tests/helpers.test.mjs:118:14)
+    Test.runInAsyncScope (node:async_hooks:227:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+    Test.run (node:internal/test_runner/test:1467:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: snapshot: ignores .sdd content in both untracked files and index
+not ok 19 - snapshot: ignores .sdd content in both untracked files and index
+  ---
+  duration_ms: 0.1426
+  type: 'test'
+  location: 'F:\\Dev\\sdd-skills\\tests\\helpers.test.mjs:114:3'
+  failureType: 'testCodeFailure'
+  error: 'initial missing implementation: skills/sdd-execute/scripts/snapshot.sh'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///F:/Dev/sdd-skills/tests/helpers.test.mjs:118:14)
+    Test.runInAsyncScope (node:async_hooks:227:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+    Test.run (node:internal/test_runner/test:1467:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: capture-check: preserves cwd and literal arguments, logs stdout/stderr, returns 7 then 0, keeps both same-label runs
+not ok 20 - capture-check: preserves cwd and literal arguments, logs stdout/stderr, returns 7 then 0, keeps both same-label runs
+  ---
+  duration_ms: 0.1377
+  type: 'test'
+  location: 'F:\\Dev\\sdd-skills\\tests\\helpers.test.mjs:114:3'
+  failureType: 'testCodeFailure'
+  error: 'initial missing implementation: skills/sdd-execute/scripts/init-state.sh'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///F:/Dev/sdd-skills/tests/helpers.test.mjs:118:14)
+    Test.runInAsyncScope (node:async_hooks:227:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+    Test.run (node:internal/test_runner/test:1467:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: capture-check: records different before/after fingerprints when command changes a tracked file
+not ok 21 - capture-check: records different before/after fingerprints when command changes a tracked file
+  ---
+  duration_ms: 0.1323
+  type: 'test'
+  location: 'F:\\Dev\\sdd-skills\\tests\\helpers.test.mjs:114:3'
+  failureType: 'testCodeFailure'
+  error: 'initial missing implementation: skills/sdd-execute/scripts/init-state.sh'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///F:/Dev/sdd-skills/tests/helpers.test.mjs:118:14)
+    Test.runInAsyncScope (node:async_hooks:227:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+    Test.run (node:internal/test_runner/test:1467:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+1..21
+# tests 21
+# suites 0
+# pass 0
+# fail 21
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 115.2808

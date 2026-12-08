@@ -1,0 +1,4 @@
+interface:
+  display_name: "SDD: исполнение"
+  short_description: "Выполнение плана, проверки и восстановление"
+  default_prompt: "Используй $sdd-execute для выполнения согласованного плана."

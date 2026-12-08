@@ -1,0 +1,4 @@
+interface:
+  display_name: "SDD: спецификация"
+  short_description: "Исследование и согласование поведения изменения"
+  default_prompt: "Используй $sdd-spec для подготовки спецификации этого изменения."

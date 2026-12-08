@@ -1,0 +1,14 @@
+{
+  "name": "sdd-skills-marketplace",
+  "description": "SDD Skills для ZCode",
+  "plugins": [
+    {
+      "name": "sdd-skills",
+      "source": "./",
+      "version": "1.0.1",
+      "description": "SDD на русском: спецификация, технический план, реализация и ревью.",
+      "category": "developer-tools",
+      "tags": ["sdd", "skills"]
+    }
+  ]
+}

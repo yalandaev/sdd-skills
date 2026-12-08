@@ -1,0 +1,7 @@
+{
+  "name": "sdd-skills",
+  "version": "1.0.1",
+  "description": "SDD на русском: спецификация, технический план, реализация и ревью.",
+  "skills": "./skills/",
+  "keywords": ["sdd", "specification", "planning", "implementation", "review"]
+}

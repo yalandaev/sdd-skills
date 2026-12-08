@@ -1,0 +1,72 @@
+# Учебная заготовка одной операции. Замените домен, версию формата и
+# соглашения на проектные; bearer и Problem Details здесь только пример.
+openapi: 3.1.0
+info:
+  title: Учебный API заказов
+  version: 1.0.0
+  description: Пример формы контракта, не готовый API проекта.
+servers:
+  - url: https://api.example.test
+tags:
+  - name: orders
+    description: Заказы
+security:
+  - bearerAuth: []
+paths:
+  /orders/{orderId}:
+    get:
+      operationId: getOrder
+      summary: Получить доступный пользователю заказ
+      tags: [orders]
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema: {type: string, minLength: 1}
+      responses:
+        '200':
+          description: Заказ найден и доступен
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Order'}
+              example: {id: order-demo, status: ACCEPTED}
+        '401':
+          description: Требуется действующая аутентификация
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+              example: {type: 'about:blank', title: Unauthorized, status: 401}
+        '403':
+          description: В примере отказ доступа отличим от отсутствия; проект выбирает свою семантику
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+              example: {type: 'about:blank', title: Forbidden, status: 403}
+        '404':
+          description: Заказ отсутствует
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+              example: {type: 'about:blank', title: Not Found, status: 404}
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Формат и проверку токена определяет проект; bearer не означает обязательно JWT.
+  schemas:
+    Order:
+      type: object
+      required: [id, status]
+      properties:
+        id: {type: string, minLength: 1}
+        status: {type: string, enum: [ACCEPTED, CANCELLED]}
+    Problem:
+      type: object
+      description: Обязательность полей и расширения уточняются контрактом проекта.
+      properties:
+        type: {type: string, format: uri-reference}
+        title: {type: string}
+        status: {type: integer, minimum: 100, maximum: 599}
+        detail: {type: string}
+        instance: {type: string, format: uri-reference}
