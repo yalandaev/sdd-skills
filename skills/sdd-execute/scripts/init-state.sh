@@ -4,7 +4,7 @@ set -euo pipefail
 script_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)
 . "$script_dir/common.sh"
 if [ "${1:-}" = --help ]; then
-  printf 'Использование: bash init-state.sh PLAN [--change ИЗМЕНЕНИЕ]\nДля docs/sdd/ИЗМЕНЕНИЕ/plan.md имя выводится из пути; для другого пути укажи --change.\nПовторный запуск сохраняет существующие записи и исходную версию плана.\n'; exit 0
+  printf 'Использование: bash init-state.sh PLAN [--change ИЗМЕНЕНИЕ]\nДля docs/sdd/ИЗМЕНЕНИЕ/plan.md или .sdd/local/changes/ИЗМЕНЕНИЕ/plan.md имя выводится из пути; для другого пути укажи --change.\nПовторный запуск сохраняет существующие записи и исходную версию плана.\n'; exit 0
 fi
 [ "$#" -eq 1 ] || { [ "$#" -eq 3 ] && [ "$2" = --change ]; } || fail 'нужны PLAN [--change ИЗМЕНЕНИЕ]'
 require git
@@ -18,9 +18,13 @@ plan=$(resolve_plan "$root" "$plan_id")
 if [ "$#" -eq 3 ]; then
   slug=$3
 else
-  case "$plan_id" in docs/sdd/*/plan.md) slug=${plan_id#docs/sdd/}; slug=${slug%/plan.md} ;; *) fail 'для этого пути плана укажи --change ИЗМЕНЕНИЕ' ;; esac
+  case "$plan_id" in docs/sdd/*/plan.md|.sdd/local/changes/*/plan.md) slug=${plan_id%/plan.md}; slug=${slug##*/} ;; *) fail 'для этого пути плана укажи --change ИЗМЕНЕНИЕ' ;; esac
 fi
-case "$slug" in ''|.|..|*/*|*\\*|*$'\n'*|*$'\r'*) fail 'имя изменения должно быть одним сегментом пути' ;; esac
+change_id "$slug"
+mode=$(sdd_mode "$root")
+if private_plan "$plan_id"; then
+  [ "$mode" = safe ] && [ "$plan_id" = ".sdd/local/changes/$slug/plan.md" ] || fail 'локальный план не соответствует изменению или режиму'
+fi
 state="$root/.sdd/$slug"
 if [ -e "$root/.sdd" ] || [ -L "$root/.sdd" ]; then safe_directory "$root/.sdd" "$root/.sdd"; fi
 if [ -e "$state" ] || [ -L "$state" ]; then
@@ -31,10 +35,9 @@ if [ -e "$state" ] || [ -L "$state" ]; then
 fi
 plan_hash=$(git hash-object --no-filters -- "$plan")
 snapshot=$(bash "$script_dir/snapshot.sh" "$root")
-if [ ! -d "$root/.sdd" ]; then mkdir -- "$root/.sdd"; fi
-# Самоисключение локального состояния; существующие правила не заменяются.
-if [ ! -e "$root/.sdd/.gitignore" ]; then (set -o noclobber; printf '*\n' > "$root/.sdd/.gitignore"); fi
+state_home "$root"
 mkdir -- "$state" || fail 'папка уже появилась; проверь состояние перед повтором'
+printf '%s\n' "$mode" > "$state/sdd-mode"
 mkdir -- "$state/checks" "$state/reports" "$state/tasks"
 printf '%s\n' "$plan_id" > "$state/plan-path"
 printf '%s\n' "$plan_hash" > "$state/plan-initial.hash"

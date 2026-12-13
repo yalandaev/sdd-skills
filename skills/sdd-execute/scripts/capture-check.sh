@@ -14,8 +14,14 @@ root=$(repository)
 [ -d "$state_input" ] && [ ! -L "$state_input" ] || fail 'нет обычной папки состояния'
 state=$(physical_dir "$state_input")
 validate_state "$state" "$root"
+proof_basis=''
+if [ -f "$state/sdd-mode" ] && [ "$(cat "$state/sdd-mode")" = safe ] && [ -f "$state/obligations.json" ]; then
+  regular_file "$state/obligations.json"
+  proof_basis=$(git hash-object --no-filters -- "$state/obligations.json")
+  [[ "${SDD_ENV:-}" =~ ^[a-zA-Z0-9._-]{0,80}$ ]] || fail 'SDD_ENV должен быть коротким именем профиля без секретов'
+fi
 require mktemp; require tee
-before=$(bash "$script_dir/snapshot.sh" "$root")
+before=$(bash "$script_dir/snapshot.sh" "$root" "$state")
 before_fp=$(printf '%s\n' "$before" | awk '$1=="fingerprint:" {print $2}')
 # Ограничиваем только префикс имени файла, сохраняя полную метку в отчёте.
 prefix=$(printf '%s' "$label" | LC_ALL=C tr -cs 'A-Za-z0-9._-' '-' | cut -c 1-40)
@@ -29,6 +35,9 @@ write_result() {
   {
     printf '# Результат проверки\n\n'
     printf 'label: %s\nstarted_utc: %s\ncwd: %s\n' "$label" "$started" "$caller_dir"
+    if [ -n "$proof_basis" ]; then
+      printf 'proof_basis: %s\nproof_env: %s\n' "$proof_basis" "${SDD_ENV:-unknown}"
+    fi
     printf 'exit_code: %s\nbefore_fingerprint: %s\nafter_fingerprint: %s\n' "$exit_code" "$before_fp" "$after_fp"
     printf 'capture_status: %s\n\nКоманда (экранированные argv):\n\n```bash\n' "$capture_status"
     printf '%q ' "$@"; printf '\n```\n\nВывод: output.log\n'
@@ -46,11 +55,15 @@ set -e
 exit_code=${pipeline[0]}
 capture_status=recorded
 if [ "${pipeline[1]}" -ne 0 ]; then capture_status=output-write-failed; fi
-if after=$(bash "$script_dir/snapshot.sh" "$root"); then
+if after=$(bash "$script_dir/snapshot.sh" "$root" "$state"); then
   printf '%s\n' "$after" > "$run/after.txt"
   after_fp=$(printf '%s\n' "$after" | awk '$1=="fingerprint:" {print $2}')
 else
   after_fp=unknown; capture_status=snapshot-failed
+fi
+if [ -n "$proof_basis" ] && { [ -L "$state/obligations.json" ] || [ ! -f "$state/obligations.json" ] ||
+    [ "$proof_basis" != "$(git hash-object --no-filters -- "$state/obligations.json")" ]; }; then
+  capture_status=obligations-changed
 fi
 write_result "$@"
 if [ "$capture_status" = recorded ]; then

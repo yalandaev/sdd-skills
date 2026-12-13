@@ -111,7 +111,7 @@ async function withRepository(run) {
 }
 
 function contractTest(name, requiredScripts, run) {
-  test(name, { timeout: 90_000 }, async () => {
+  test(name, { timeout: name.startsWith('safe:') ? 180_000 : 90_000 }, async () => {
     // Missing commands must fail even tests expecting nonzero exit; otherwise
     // command-not-found would incorrectly look like successful validation.
     for (const script of requiredScripts) {
@@ -913,4 +913,421 @@ contractTest('check-state: changed plan does not erase progress; unfinished pack
     assert.notEqual(inspectState(fixture, ['--task', 'T-001', '--review', bashPath(path.join(partial, 'review.diff'))]).status, 0);
     await mkdir(path.join(fixture.state, 'review-lock'));
     assert.notEqual(inspectState(fixture).status, 0);
+  });
+
+contractTest('modes: safe documents are shared, evidence is local and the project registry is untouched',
+  ['mode.sh', 'init-state.sh', 'requirements.sh'], async fixture => {
+    const mode = (...args) => helper(fixture, 'mode.sh', args);
+    assert.equal(mode().stdout.trim(), 'mode: safe');
+    const before = await tree(fixture.repo);
+    const paths = mode('paths', slug);
+    assertSuccess(paths);
+    assert.deepEqual(await tree(fixture.repo), before);
+    assert.match(paths.stdout, /glossary: .*\/GLOSSARY\.md\nregistry: none\n/);
+    assert.match(paths.stdout, /spec: .*\/docs\/sdd\/feature-one\/spec\.md/);
+    assert.match(paths.stdout, /trace: .*\/\.sdd\/feature-one\/trace\.md/);
+    assert.doesNotMatch(paths.stdout, /\/\.sdd\/local/);
+    const shared = await write(fixture, 'REQUIREMENTS.md', 'handwritten');
+    assertSuccess(mode('prepare', slug));
+    assert.ok(!existsSync(fixture.state));
+    assertSuccess(helper(fixture, 'init-state.sh', [planRelative]));
+    assertSuccess(mode('prepare', slug));
+    assert.notEqual(helper(fixture, 'requirements.sh', ['--write']).status, 0);
+    assert.equal(await readFile(shared, 'utf8'), 'handwritten');
+    await write(fixture, 'docs/sdd/feature-one/spec.md', 'Updated');
+    await write(fixture, 'GLOSSARY.md', 'Shared');
+    await write(fixture, '.sdd/feature-one/trace.md', 'private');
+    const status = git(fixture, 'status', '--porcelain');
+    assert.match(status, /docs\/sdd\/feature-one\/spec.md/);
+    assert.match(status, /GLOSSARY.md/);
+    assert.doesNotMatch(status, /\.sdd\//);
+  });
+
+contractTest('modes: private plans resume by explicit path without publication',
+  ['mode.sh', 'init-state.sh', 'check-state.sh', 'capture-check.sh', 'requirements.sh'], async fixture => {
+    const mode = (...args) => helper(fixture, 'mode.sh', args);
+    assert.equal(mode().stdout.trim(), 'mode: safe');
+    assert.notEqual(mode('set', 'other').status, 0);
+    assert.notEqual(mode('prepare', '../escape').status, 0);
+    const prepared = mode('prepare', slug);
+    assertSuccess(prepared);
+    assert.match(prepared.stdout, /docs\/sdd\/feature-one\/plan\.md/);
+    const local = '.sdd/local/changes/' + slug;
+    await write(fixture, local + '/plan.md', defaultPlan);
+    const spec = await write(fixture, local + '/spec.md', 'Статус: согласовано.\n| FT-01 | Лимит 100 |\n');
+    const glossary = await write(fixture, '.sdd/local/GLOSSARY.md', 'Глоссарий');
+    await write(fixture, '.sdd/local/REQUIREMENTS.md', 'Legacy history');
+    assert.notEqual(mode('prepare', slug).status, 0);
+    assertSuccess(helper(fixture, 'init-state.sh', [local + '/plan.md']));
+    assert.equal(git(fixture, 'status', '--porcelain'), '');
+    assert.equal(await readFile(fixture.plan, 'utf8'), defaultPlan);
+    const capture = helper(fixture, 'capture-check.sh', [bashPath(fixture.state), 'safe', '--', 'true']);
+    assertSuccess(capture);
+    const [run] = await readdir(path.join(fixture.state, 'checks'));
+    const check = () => inspectState(fixture, ['--check', bashPath(path.join(fixture.state, 'checks', run, 'result.md'))]);
+    assertSuccess(check());
+    for (const file of [spec, glossary, path.join(fixture.repo, local, 'plan.md')]) {
+      const was = await readFile(file);
+      await appendFile(file, 'changed');
+      assert.notEqual(check().status, 0);
+      await writeFile(file, was);
+    }
+    assertSuccess(mode('set', 'strict'));
+    assert.notEqual(inspectState(fixture).status, 0);
+    assert.notEqual(mode('prepare', slug).status, 0);
+    assertSuccess(mode('set', 'safe'));
+    assertSuccess(check());
+    assert.equal(git(fixture, 'status', '--porcelain'), '');
+    git(fixture, 'add', '-f', '--', local + '/spec.md');
+    assert.notEqual(inspectState(fixture).status, 0);
+  });
+
+contractTest('modes: local documents never go into tracked or redirected folders',
+  ['mode.sh'], async fixture => {
+    const prepare = () => helper(fixture, 'mode.sh', ['prepare', 'new']);
+    assertSuccess(prepare());
+    await write(fixture, '.sdd/local/changes/new/spec.md', 'Private');
+    assertSuccess(helper(fixture, 'mode.sh', ['set', 'strict']));
+    assert.notEqual(prepare().status, 0);
+    assert.ok(!existsSync(path.join(fixture.repo, 'docs/sdd/new/spec.md')));
+    assertSuccess(helper(fixture, 'mode.sh', ['set', 'safe']));
+    await write(fixture, '.sdd/shared.md', 'tracked');
+    git(fixture, 'add', '-f', '--', '.sdd/shared.md');
+    assert.notEqual(prepare().status, 0);
+    assert.equal(await readFile(path.join(fixture.repo, '.sdd/local/changes/new/spec.md'), 'utf8'), 'Private');
+  });
+
+contractTest('modes: strict keeps prior contract until verified, catches stale and partial traces',
+  ['mode.sh', 'trace.sh', 'requirements.sh'], async fixture => {
+    const registry = (...args) => helper(fixture, 'requirements.sh', args);
+    assertSuccess(helper(fixture, 'mode.sh', ['set', 'strict']));
+    assertSuccess(helper(fixture, 'mode.sh', ['prepare', 'next']));
+    const live = await write(fixture, 'docs/sdd/base/spec.md', 'Статус: исходное правило.\n| FT-01 `notify.size` | Old 100 |\n');
+    const spec = 'docs/sdd/next/spec.md';
+    const plan = 'docs/sdd/next/plan.md';
+    const trace = 'docs/sdd/next/trace.md';
+    const next = ['Статус: согласовано.', '| FT-01 `notify.size` | New 200 |', '',
+      '```gherkin', '@FT-01 @case-limit', 'Scenario Outline: Limit', 'Given ready', 'When added',
+      'Then <result>', 'Examples:', ' | result |', ' | accept |', ' | refuse |', '```',
+      'FT-01 заменяет `base/FT-01`.', ''].join('\n');
+    await write(fixture, spec, next);
+    const pending = registry();
+    assertSuccess(pending);
+    assert.match(pending.stdout, /Old 100[\s\S]+Согласовано.*New 200/);
+    await write(fixture, spec, next + '| FT-02 | Missing key |\n');
+    assert.notEqual(registry().status, 0);
+    await write(fixture, spec, 'Статус: согласовано.\nСнято `base/FT-01`.\n');
+    assert.match(registry().stdout, /Old 100[\s\S]+Согласовано снятие/);
+    await write(fixture, spec, next);
+    await write(fixture, plan, defaultPlan);
+    assert.notEqual(helper(fixture, 'trace.sh', [spec, plan]).status, 0);
+    await write(fixture, plan, defaultPlan + '\n@case-limit\n');
+    const expected = helper(fixture, 'trace.sh', [spec, plan]);
+    assertSuccess(expected);
+    const complete = expected.stdout.replace('version: —', 'version: test1')
+      .replaceAll('— | — | — | не проверен', 'T-001 | limit.js | limitTest passed | подтверждён');
+    await write(fixture, spec, next.replace('согласовано', 'реализовано'));
+    assert.notEqual(registry('--write').status, 0);
+    await write(fixture, trace, complete.split('\n').filter(line => !line.includes('case-limit/2')).join('\n'));
+    assert.notEqual(registry('--write').status, 0);
+    await write(fixture, trace, complete);
+    assertSuccess(registry('--write'));
+    assertSuccess(registry('--check'));
+    const result = await readFile(path.join(fixture.repo, 'REQUIREMENTS.md'), 'utf8');
+    assert.doesNotMatch(result, /Old 100/);
+    assert.match(result, /New 200/);
+    await appendFile(path.join(fixture.repo, plan), '\nChanged coverage.\n');
+    assert.notEqual(registry('--write').status, 0);
+    await write(fixture, plan, defaultPlan + '\n@case-limit\n');
+    assertSuccess(registry('--check'));
+    await appendFile(path.join(fixture.repo, spec), 'changed');
+    assert.notEqual(registry('--write').status, 0);
+    await write(fixture, spec, next.replace('согласовано', 'реализовано'));
+    await write(fixture, 'docs/sdd/conflict/spec.md', next);
+    assert.notEqual(registry('--write').status, 0);
+    assert.match(await readFile(live, 'utf8'), /Old 100/);
+    await write(fixture, 'docs/sdd/conflict/spec.md', 'Статус: черновик.\n');
+    const handwritten = await write(fixture, 'REQUIREMENTS.md', 'manual');
+    assert.notEqual(registry('--write').status, 0);
+    assert.equal(await readFile(handwritten, 'utf8'), 'manual');
+  });
+
+// The safe helper runs from the project directory, with all generated state outside the index.
+const proofTool = path.join(scriptsDir, 'proof.mjs');
+function proof(fixture, ...args) {
+  const r = spawnSync(process.execPath, [proofTool, ...args], {
+    cwd: fixture.repo, env: fixture.env, encoding: 'utf8', windowsHide: true, timeout: 60_000
+  });
+  assert.ifError(r.error);
+  return r;
+}
+const sampleSpec = path.join(projectRoot, 'shared/assets/examples/short-spec.md');
+const raceSpec = [
+  'Статус: согласовано.', '| QA-01 | Исключить отправку после отмены |', '',
+  '```gherkin', '@QA-01 @case-race', 'Scenario Outline: Гонка',
+  'Given ready', 'When первая <операция>', 'Then получен <ответ>',
+  'Examples:', '| операция | ответ |', '| отмена | да |', '| отправка | нет |', '```', ''
+].join('\n');
+const racePlan = [
+  '| Проверка | Что проверяет |', '|---|---|', '| RaceTest | @case-race |',
+  '### T-001 — Переход', 'Использовать RaceTest', 'Проверить @check-compat', ''
+].join('\n');
+const facts = rows => '## Запуски\n```sdd-proof\n' + JSON.stringify(rows) + '\n```\n';
+
+test('safe: 17 named variants, 24 links, 6 rules, no task inferred from an unrelated mention', async () => {
+  const { obligations } = await import('../skills/sdd-execute/scripts/obligations.mjs');
+  const spec = await readFile(sampleSpec,'utf8');
+  const plan = `### T-001 — Пакетная отмена
+@case-mixed @expect(outcomes=ordered,cancelled=N-10,others=unchanged)
+@case-size-ok @expect(replies={различных},cancelled={различных})
+@case-size-reject @expect(result=rejected,changes=0)
+@case-access @expect(result=rejected,changes=0)
+@case-hidden @expect(result=unavailable,second=unchanged,third={результат})
+@case-repeat @expect(result=already,changes=0)
+@case-interrupted @expect(first=already,second={исход},stored={итог})
+@case-lost @expect(result=already,changes=0)
+@case-race @expect(first={действие},reply={исход},stored={состояние})
+@case-race[действие=отмена] @expect(calls=0)
+@case-race[действие=отправка] @expect(calls=1)`;
+  const {items} = obligations(spec,plan);
+  assert.equal(items.length,17);
+  assert.equal(items.flatMap(i=>i.rules).length,24);
+  assert.equal(new Set(items.flatMap(i=>i.rules)).size,6);
+  assert.ok(items.some(i=>i.id==='case-race[действие=отмена]'));
+  assert.throws(()=>obligations(spec,plan.split('\n').filter(l=>!l.includes('@case-race')).join('\n')), /case-race/);
+  assert.throws(()=>obligations(spec, plan+' @case-absent'), /case-absent/);
+  assert.throws(()=>obligations(spec, plan+'\n### T-002 — Orphan'), /T-002/);
+  assert.throws(()=>obligations(spec,plan.replace('### T-001','### T-001\n### T-001')), /T-001/);
+});
+
+test('safe: variant order independent, duplicates and gaps rejected, technical checks supported', async () => {
+  const { obligations } = await import('../skills/sdd-execute/scripts/obligations.mjs');
+  const first = obligations(raceSpec,racePlan);
+  const reorder = raceSpec.replace('| отмена | да |\n| отправка | нет |','| отправка | нет |\n| отмена | да |');
+  assert.deepEqual(first, obligations(reorder,racePlan));
+  assert.equal(first.items.length,3);
+  assert.deepEqual(first.items.find(i=>i.label==='case-race').checks,['RaceTest']);
+  assert.ok(first.items.every(i=>i.tasks[0]==='T-001'));
+  assert.throws(()=>obligations(raceSpec.replace('отправка','отмена'),racePlan), /отмена/);
+  assert.throws(()=>obligations(raceSpec,racePlan.replace('Использовать RaceTest','')), /case-race/);
+  assert.throws(()=>obligations(raceSpec.replace('QA-01 |','QA-02 |'), racePlan), /QA-0/);
+  assert.throws(()=>obligations(raceSpec.replace('| отправка | нет |','| отправка |'), racePlan),/Examples/);
+  assert.equal(obligations('# Рефакторинг',defaultPlan+' @check-compat').items[0].id,'check-compat');
+});
+
+test('safe: require an unambiguous named TAP or dotnet result',async ()=>{
+  const {testResult}=await import('../skills/sdd-execute/scripts/proof.mjs');
+  const log=['ok 1 - A','ok 2 - B # SKIP disabled','not ok 3 - C','  Passed Suite.method(42) [5 ms]'];
+  assert.equal(testResult(log,'A'),'');
+  assert.equal(testResult(log,'Suite.method(42)'),'');
+  assert.ok(testResult(log,'a'));
+  assert.ok(testResult(log,'Suite.Method(42)'));
+  for (const result of ['ok 2 - Send [101]', '  Passed Send [101] [< 1 ms]']) {
+    assert.ok(testResult([result],'Send'));
+    assert.equal(testResult([result],'Send [101]'),'');
+  }
+  assert.ok(testResult(['  Passed Send [101]'],'Send'));
+  assert.ok(testResult(['ok 2 - Send [5 ms]'],'Send'));
+  assert.equal(testResult(['  Пройден Send [1 с 42 мс]'],'Send'),'');
+  for(const name of ['B','C','Invented','B # SKIP disabled','Suite.method']) assert.ok(testResult(log,name));
+  assert.ok(testResult([...log,'ok 4 - A'],'A'));
+});
+
+contractTest('safe: current evidence is tied to actual tests, code, plan, cases and missing decisions',
+  ['proof.mjs','capture-check.sh','check-state.sh'], async fixture => {
+    const {state,repo}=fixture;
+    const spec = await write(fixture,'docs/sdd/'+slug+'/spec.md',raceSpec);
+    await write(fixture,planRelative,racePlan);
+    await write(fixture,'src/Send.cjs','exports.TryStart = state => state === "ready";');
+    await write(fixture,'race.cjs',[
+      'const {test} = require("node:test");',
+      'const assert = require("node:assert/strict");',
+      'const {TryStart} = require("./src/Send.cjs");',
+      'test("Race(отмена)",()=>assert.equal(TryStart("cancelled"),false));',
+      'test("Race(отправка)",()=>assert.equal(TryStart("ready"),true));',
+      'test("Compat",()=>assert.equal(typeof TryStart,"function"));',
+      'test.skip("Disabled",()=>{});'
+    ].join('\n'));
+    assertSuccess(helper(fixture,'init-state.sh',[planRelative]));
+    const cli=(cmd,...args)=>proof(fixture,cmd,state,...args);
+    const prepared=cli('prepare');
+    assertSuccess(prepared);
+    const file=path.join(state,'obligations.json');
+    const before=await readFile(file);
+    assertSuccess(cli('prepare'));
+    // Run the fixture as an independent test suite, not a recursive node:test child.
+    delete fixture.env.NODE_TEST_CONTEXT;
+    const record = helper(fixture,'capture-check.sh',[bashPath(state),'race','--','node','--test','--test-reporter=tap','race.cjs']);
+    assertSuccess(record);
+    assert.match(record.stdout,/ok 1 - Race\(отмена\)/);
+    const [run] = await readdir(path.join(state,'checks'));
+    const test={case:'case-race',code:'src/Send.cjs#TryStart',run,test:'Race({операция})'};
+    const compat={...test,case:'check-compat',test:'Compat'};
+    const rel='reports/worker.md';
+    const report=path.join(state,rel);
+    const runWith=async rows=>{await writeFile(report,facts(rows)); return cli('check',rel)};
+    const missing=await runWith([test]);
+    assert.notEqual(missing.status,0);
+    assert.match(missing.stdout,/check-compat.*нет/i);
+    await writeFile(report,facts([test,compat]));
+    const out=cli('build',rel);
+    assertSuccess(out);
+    const trace=await readFile(path.join(state,'trace.md'),'utf8');
+    assert.match(trace,/case-race\[операция=отмена\].*T-001.*TryStart.*Race\(отмена\)/);
+    assert.doesNotMatch(git(fixture,'status','--porcelain'),/\.sdd/);
+    assert.match(trace,/без прямой ссылки[\s\S]*race.cjs/);
+    const subset=cli('show','TryStart',rel);
+    assertSuccess(subset);
+    assert.match(subset.stdout,/QA-01/);
+    assert.match(subset.stdout,/отправка/);
+    assert.notEqual((await runWith([test,{...compat,test:'Disabled'}])).status,0);
+    assert.notEqual((await runWith([{...test,test:'Race(отмена)'},compat])).status,0);
+    assert.notEqual((await runWith([{...test,code:'src/Send.cjs#Missing'},compat])).status,0);
+    assert.notEqual((await runWith([{...test,run:'invented'},compat])).status,0);
+    assert.notEqual(cli('check','../worker.md').status,0);
+    await writeFile(report,facts([test,compat]));
+    await appendFile(spec,'\nИзменён договор');
+    assert.notEqual(cli('check',rel).status,0);
+    assert.notEqual(cli('prepare').status,0);
+    assert.deepEqual(await readFile(file),before);
+    await writeFile(spec,raceSpec);
+    await writeFile(path.join(state,'trace.md'),'manual');
+    assert.notEqual(cli('build',rel).status,0);
+    assert.equal(await readFile(path.join(state,'trace.md'),'utf8'),'manual');
+    await appendFile(path.join(state,'checks',run,'output.log'),'ok 5 - fake');
+    assert.notEqual(cli('check',rel).status,0);
+    assert.ok(!existsSync(path.join(repo,'REQUIREMENTS.md')));
+  });
+
+// Safe evidence is defined before any worker report exists.
+const compoundSpec = [
+  '| QA-01 | После отмены не отправляем. |',
+  '```gherkin', '@QA-01 @case-cancel', 'Scenario: Отмена',
+  'When отменяем', 'Then ответ отменено', 'And провайдер не вызван', '```'
+].join('\n');
+const compoundPlan = defaultPlan + '\n@case-cancel @expect(reply=отменено,providerCalls=0)\n';
+
+test('safe: separate obligations survive outline selection and cannot be dropped',async ()=>{
+  const {obligations}=await import('../skills/sdd-execute/scripts/obligations.mjs');
+  const spec=raceSpec.replace('Then получен <ответ>', 'Then получен <ответ>\nAnd проверены вызовы');
+  const plan=defaultPlan + '\n@case-race @expect(reply={ответ})\n' +
+    '@case-race[операция=отмена] @expect(calls=0)\n' +
+    '@case-race[операция=отправка] @expect(calls=1)\n';
+  const data=obligations(spec,plan);
+  assert.deepEqual(data.items.map(x=>x.expected),[{reply:'да',calls:'0'},{reply:'нет',calls:'1'}]);
+  for (const invalid of ['@case-cancel', '@case-cancel @expect(reply=ок)',
+    '@case-cancel @expect(x=1,x=2)','@case-cancel @expect(x={bad},y=1)',
+    '@case-cancel @expect(x=1,y=2','@case-cancel @expect(x=1,y=2) @expect(y=3)']) {
+    assert.throws(()=>obligations(compoundSpec,defaultPlan+invalid));
+  }
+  assert.throws(()=>obligations(spec,plan.replace('операция=отмена','операция=никто')));
+  const split=obligations(raceSpec, defaultPlan+'@case-race[операция=отмена]\n### T-002 — Другое\n@case-race[операция=отправка]');
+  assert.deepEqual(split.items.map(i=>i.tasks),[['T-001'],['T-002']]);
+  assert.throws(()=>obligations(raceSpec,defaultPlan+'@case-race[операция=отмена]'));
+});
+
+test('safe: counterexample, scope, missing and contradictory observations are distinct',async ()=>{
+  const {observations,assess}=await import('../skills/sdd-execute/scripts/evidence.mjs');
+  const item={id:'case-cancel',expected:{reply:'ok',calls:'0'}};
+  const line=(values,test='cancel',id=item.id)=>'# SDD-OBS '+JSON.stringify({case:id,test,...values});
+  function run(...lines){
+    return assess(item,[{run:'run.1',test:'cancel',issue:''}],new Map([['run.1',observations(lines)]]));
+  }
+  assert.equal(run(line({reply:'ok',calls:0})).issue,'');
+  assert.match(run(line({reply:'ok'})).issue,/не проверен.*calls/);
+  assert.match(run(line({reply:'ok',calls:1})).issue,/опровергнут.*calls.*0.*1/);
+  assert.match(run(line({reply:'ok',calls:0}),line({calls:1})).issue,/опровергнут/);
+  assert.match(run(line({reply:'ok',calls:0},'other')).issue,/не проверен/);
+  assert.match(run(line({reply:'ok',calls:0},'cancel','case-other')).issue,/не проверен/);
+  assert.match(run(line({reply:'ok',calls:0}),line({calls:0})).issue,/неоднознач/);
+  assert.throws(()=>run('SDD-OBS {bad}'));
+});
+
+test('safe: scans actual patches for weaker tests and removed examples',async ()=>{
+  const {risks}=await import('../skills/sdd-execute/scripts/evidence.mjs');
+  const patch=['--- a/Send.test.js','+++ b/Send.test.js','@@ -1 +1 @@',
+    '-assert.equal(sent, 0);','+assert.ok(sent >= 0);','+test.skip("race");','+const client=mock();',
+    '--- a/spec.md','+++ b/spec.md','-| 101 | Нет |','-Then no messages','-@case-old',
+    '+run --filter TestA'].join('\n');
+  const result=risks(patch).join('\n');
+  for(const match of [/assert/i,/пропуск/i,/подмен/i,/пример/i,/ожидан/i,/фильтр/i,/Send.test.js/]) assert.match(result,match);
+  assert.deepEqual(risks('+++ b/product.js\n+return 1;'),[]);
+});
+
+contractTest('safe: green test with forbidden send, missing observer, fixed code and baseline comparison',
+  ['proof.mjs','capture-check.sh','check-state.sh'],async fixture=>{
+    const {state}=fixture;
+    delete fixture.env.NODE_TEST_CONTEXT;
+    await write(fixture,'docs/sdd/'+slug+'/spec.md',compoundSpec);
+    await write(fixture,planRelative,compoundPlan);
+    const code=await write(fixture,'cancel.cjs','exports.cancel = send => { send(); return "отменено" };');
+    await write(fixture,'cancel.test.cjs',[
+      'const {test}=require("node:test");const assert=require("node:assert/strict");',
+      'test("cancel",()=>{const calls=[];const reply=require("./cancel.cjs").cancel(()=>calls.push("sent"));',
+      'assert.equal(reply,"отменено");',
+      'console.log("SDD-OBS "+JSON.stringify({case:"case-cancel",test:"cancel",reply,providerCalls:process.env.BLIND?undefined:calls.length,clock:Date.now()}));});'
+    ].join('\n'));
+    assertSuccess(helper(fixture,'init-state.sh',[planRelative]));
+    const cli=(cmd,...args)=>proof(fixture,cmd,state,...args);
+    assertSuccess(cli('prepare'));
+    const capture=async (label,env='fixture1',extra=[])=>{
+      fixture.env.SDD_ENV=env;
+      const capture=helper(fixture,'capture-check.sh',[bashPath(state),label,'--','node','--test','--test-reporter=tap',...extra,'cancel.test.cjs']);
+      assertSuccess(capture);
+      assert.match(capture.stdout,/ok 1 - cancel/);
+      assert.match(capture.stdout,/SDD-OBS/);
+      return (await readdir(path.join(state,'checks'))).find(p=>p.startsWith(label+'.'));
+    };
+    const check=async run=>{
+      await writeFile(path.join(state,'reports/run.md'),facts([{case:'case-cancel',code:'cancel.cjs#cancel',run,test:'cancel'}]));
+      return cli('check','reports/run.md');
+    };
+    const bad=await capture('bad');
+    const contradicted=await check(bad);
+    assert.equal(contradicted.status,1,contradicted.stderr);
+    assert.match(contradicted.stdout,/опровергнут.*providerCalls.*0.*1/);
+    fixture.env.BLIND='yes';
+    const blind=await capture('blind');
+    delete fixture.env.BLIND;
+    const gap=await check(blind);
+    assert.equal(gap.status,1,gap.stderr);
+    assert.match(gap.stdout,/не проверен.*providerCalls/);
+    await writeFile(code,'exports.cancel = send => "отменено";');
+    const fixed=await capture('fixed');
+    const ok=await check(fixed);
+    assertSuccess(ok);
+    assert.match(ok.stdout,/providerCalls=0/);
+    assert.match(ok.stdout,/Проверенная версия и снимок · [0-9a-f]{40,64}/);
+    const diff=cli('compare',bad,fixed);
+    assert.equal(diff.status,1,diff.stderr);
+    assert.match(diff.stdout,/providerCalls.*1.*0/);
+    assert.doesNotMatch(diff.stdout,/clock/);
+    assert.equal((await check(bad)).status,2);
+    const same=await capture('same');
+    assertSuccess(cli('compare',fixed,same));
+    const other=await capture('other','fixture2',['--test-name-pattern=cancel']);
+    const mismatch=cli('compare',fixed,other);
+    assert.notEqual(mismatch.status,0);
+    assert.match(mismatch.stdout,/несопоставим/i);
+    assert.match(mismatch.stdout,/фильтр/i);
+    await appendFile(path.join(state,'checks',bad,'output.log'),'# altered\n');
+    assert.equal(cli('compare',bad,fixed).status,2);
+    assert.doesNotMatch(git(fixture,'status','--porcelain'),/\.sdd/);
+  });
+
+contractTest('safe: audit reads both rounds of a real review and rejects edited packages',
+  ['proof.mjs','review-package.sh'],async fixture=>{
+    await startReview(fixture);
+    await write(fixture,'tests/send.js','test("send",()=>assert.equal(sent,0));\n');
+    const first=await buildReview(fixture);
+    const audit=review=>proof(fixture,'audit',fixture.state,'T-001',path.basename(review.directory));
+    assertSuccess(audit(first));
+    await write(fixture,'tests/send.js','test.skip("send",()=>assert.ok(true));\n');
+    const second=await buildReview(fixture);
+    const result=audit(second);
+    assertSuccess(result);
+    assert.match(result.stdout,/fix\.patch.*assertion/);
+    assert.match(result.stdout,/пропуск/);
+    await appendFile(path.join(second.directory,'fix.patch'),'# changed\n');
+    assert.equal(audit(second).status,2);
   });

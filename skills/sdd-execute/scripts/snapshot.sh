@@ -4,11 +4,21 @@ set -euo pipefail
 script_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)
 . "$script_dir/common.sh"
 if [ "${1:-}" = --help ]; then
-  printf 'Использование: bash snapshot.sh [КАТАЛОГ_РЕПОЗИТОРИЯ]\nПечатает head и fingerprint. .sdd и игнорируемые новые файлы исключены.\n'; exit 0
+  printf 'Использование: bash snapshot.sh [КАТАЛОГ_РЕПОЗИТОРИЯ [STATE]]\nПечатает head и fingerprint. При STATE учитываются входы safe, прочее в .sdd исключено.\n'; exit 0
 fi
-[ "$#" -le 1 ] || fail 'использование: snapshot.sh [КАТАЛОГ]'
+[ "$#" -le 2 ] || fail 'использование: snapshot.sh [КАТАЛОГ [STATE]]'
 require git
 root=$(repository "${1:-.}")
+inputs=()
+if [ "$#" -eq 2 ]; then
+  state=$(physical_dir "$2")
+  validate_state "$state" "$root"
+  plan_id=$(cat "$state/plan-path")
+  if private_plan "$plan_id"; then
+    plan=$(resolve_plan "$root" "$plan_id")
+    inputs=("$plan" "${plan%/*}/spec.md" "$root/.sdd/local/GLOSSARY.md" "$root/.sdd/local/REQUIREMENTS.md")
+  fi
+fi
 cd -- "$root"
 head=$(git rev-parse --verify HEAD 2>/dev/null) || head=unborn
 # Не позволяем Git обновлять index даже ради служебной статистики чтения.
@@ -23,6 +33,14 @@ git ls-files -v -z -- . ':(top,exclude).sdd' |
 fingerprint=$(
   {
     printf 'sdd-snapshot-v1\0%s\0' "$head"
+    for input in "${inputs[@]}"; do
+      printf 'private\0%s\0' "${input#"$root"/}"
+      [ ! -L "$input" ] || fail "ссылка вместо локального документа: $input"
+      if [ -e "$input" ]; then
+        [ -f "$input" ] || fail "необычный локальный документ: $input"
+        git hash-object --no-filters -- "$input" || exit $?
+      else printf 'missing\n'; fi
+    done
     printf 'index\0'
     git diff --cached --binary --full-index --no-ext-diff --no-textconv -- . ':(top,exclude).sdd' || exit $?
     printf '\0worktree\0'

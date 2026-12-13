@@ -28,11 +28,47 @@ safe_directory() {
   [ -d "$target" ] || fail "нет папки $target"
   [ "$(physical_dir "$target")" = "$expected" ] || fail "папка ведёт за пределы ожидаемого пути: $target"
 }
+sdd_mode() {
+  local value rc
+  if value=$(git -C "$1" config --local --get-all sdd.mode); then
+    case "$value" in safe|strict) printf '%s\n' "$value" ;; *) fail 'нужен один режим sdd.mode: safe или strict' ;; esac
+  else
+    rc=$?
+    [ "$rc" = 1 ] || fail 'не удалось прочитать режим проекта'
+    printf 'safe\n'
+  fi
+}
+change_id() {
+  case "$1" in ''|.|..|*/*|*\\*|*$'\n'*|*$'\r'*|[Ll][Oo][Cc][Aa][Ll]) fail 'нужно имя изменения одним сегментом, local зарезервирован' ;; esac
+}
+ensure_directory() {
+  if [ ! -e "$1" ] && [ ! -L "$1" ]; then mkdir -- "$1"; fi
+  safe_directory "$1" "$1"
+}
+check_private_index() {
+  local root=$1 tracked
+  tracked=$(git -C "$root" ls-files --cached -- .sdd) || fail 'не удалось проверить индекс'
+  [ -z "$tracked" ] || fail 'в .sdd есть отслеживаемые файлы, локальная запись небезопасна'
+}
+state_home() {
+  local root=$1
+  check_private_index "$root"
+  ensure_directory "$root/.sdd"
+  if [ ! -e "$root/.sdd/.gitignore" ]; then
+    (set -o noclobber; printf '*\n' > "$root/.sdd/.gitignore") || fail 'не удалось исключить .sdd'
+  fi
+  [ -f "$root/.sdd/.gitignore" ] && [ ! -L "$root/.sdd/.gitignore" ] &&
+    [ "$(cat "$root/.sdd/.gitignore")" = '*' ] || fail 'проверь локальную .sdd/.gitignore, ожидается *'
+}
+private_plan() {
+  [[ "$1" =~ ^\.sdd/local/changes/[^/]+/plan\.md$ ]]
+}
 resolve_plan() {
   local root=$1 relative=$2 current component
   local parts=()
   case "$relative" in
-    ''|/*|*\\*|*$'\n'*|*$'\r'*|.[gG][iI][tT]|.[gG][iI][tT]/*|.[sS][dD][dD]|.[sS][dD][dD]/*) fail 'план должен быть файлом проекта вне .git и .sdd' ;;
+    ''|/*|*\\*|*$'\n'*|*$'\r'*|.[gG][iI][tT]|.[gG][iI][tT]/*|.[sS][dD][dD]) fail 'нужен файл плана проекта' ;;
+    .[sS][dD][dD]/*) private_plan "$relative" || fail 'в .sdd разрешён только .sdd/local/changes/ИМЯ/plan.md' ;;
   esac
   case "/$relative/" in *'/../'*|*'/./'*|*'//'*) fail 'нужен нормализованный относительный путь плана' ;; esac
   IFS=/ read -r -a parts <<< "$relative"
@@ -53,5 +89,15 @@ validate_state() {
   for item in plan-path plan-initial.hash progress.md; do
     [ -f "$state/$item" ] && [ ! -L "$state/$item" ] || fail "повреждено состояние: $item"
   done
+  if [ -e "$state/sdd-mode" ] || [ -L "$state/sdd-mode" ]; then
+    check_private_index "$root"
+    git -C "$root" check-ignore -q -- ".sdd/${state##*/}/progress.md" || fail 'состояние задачи видно Git'
+    [ -f "$state/sdd-mode" ] && [ ! -L "$state/sdd-mode" ] &&
+      [ "$(cat "$state/sdd-mode")" = "$(sdd_mode "$root")" ] || fail 'режим изменился: возобнови задачу в исходном режиме'
+  fi
+  if private_plan "$(cat "$state/plan-path")"; then
+    [ "$(cat "$state/plan-path")" = ".sdd/local/changes/${state##*/}/plan.md" ] &&
+      [ "$(sdd_mode "$root")" = safe ] || fail 'локальный план не соответствует изменению или режиму'
+  fi
   for item in checks reports tasks; do safe_directory "$state/$item" "$state/$item"; done
 }

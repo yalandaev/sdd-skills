@@ -91,7 +91,7 @@ else
   run=$(mktemp -d "$task_dir/review.XXXXXX")
 fi
 capture_index="$run/capture-index"
-before=$(bash "$script_dir/snapshot.sh" "$root")
+before=$(bash "$script_dir/snapshot.sh" "$root" "$state")
 head=$(printf '%s\n' "$before" | awk '$1=="head:" {print $2}')
 fingerprint=$(printf '%s\n' "$before" | awk '$1=="fingerprint:" {print $2}')
 printf '%s\n' "$root" > "$run/repo-root"
@@ -141,7 +141,7 @@ while IFS= read -r -d '' entry; do
   case "$entry" in 160000*) fail 'обнаружен вложенный репозиторий; нужен отдельный пакет' ;; esac
 done < "$run/worktree-entries"
 store_git write-tree > "$run/worktree-tree"
-after=$(bash "$script_dir/snapshot.sh" "$root")
+after=$(bash "$script_dir/snapshot.sh" "$root" "$state")
 [ "$before" = "$after" ] || fail 'рабочая копия изменилась во время снимка; повтори сборку без параллельных записей'
 
 if [ "$action" = start ]; then
@@ -206,7 +206,7 @@ printf '%s\n' "${previous:-none}" > "$run/previous-package"
   fi
 } > "$run/review.diff"
 # Последняя проверка не позволяет опубликовать пакет для уже изменённой версии.
-[ "$before" = "$(bash "$script_dir/snapshot.sh" "$root")" ] || fail 'версия изменилась при сборке пакета'
+[ "$before" = "$(bash "$script_dir/snapshot.sh" "$root" "$state")" ] || fail 'версия изменилась при сборке пакета'
 name=${run##*/}
 store_git update-ref "refs/sdd/$task/$name-worktree" "$(cat "$run/worktree-tree")"
 store_git update-ref "refs/sdd/$task/$name-index" "$(cat "$run/index-tree")"

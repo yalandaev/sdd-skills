@@ -132,7 +132,7 @@ if [ -n "$review" ]; then
   fi
 fi
 if [ -z "$review" ] || [ "$current" = true ]; then
-  current_snapshot=$(bash "$script_dir/snapshot.sh" "$root")
+  current_snapshot=$(bash "$script_dir/snapshot.sh" "$root" "$state")
   current_fp=$(printf '%s\n' "$current_snapshot" | awk '$1=="fingerprint:" {print $2}')
   current_head=$(printf '%s\n' "$current_snapshot" | awk '$1=="head:" {print $2}')
   if [ -n "$review" ]; then
@@ -165,7 +165,7 @@ for check in "${checks[@]}"; do
   done
 done
 if [ -n "${current_snapshot:-}" ]; then
-  [ "$current_snapshot" = "$(bash "$script_dir/snapshot.sh" "$root")" ] || fail 'рабочая копия изменилась во время проверки состояния'
+  [ "$current_snapshot" = "$(bash "$script_dir/snapshot.sh" "$root" "$state")" ] || fail 'рабочая копия изменилась во время проверки состояния'
 fi
 printf 'check_status: consistent\nbasis: %s\nplan_changed: %s\nbaselines: %s\nchecks: %s\nreports: %s\nincomplete_packages: %s\n' \
   "$selected" "$plan_changed" "$baselines" "${#checks[@]}" "${#reports[@]}" "$incomplete"
