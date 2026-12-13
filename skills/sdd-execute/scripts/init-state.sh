@@ -28,8 +28,16 @@ fi
 state="$root/.sdd/$slug"
 if [ -e "$root/.sdd" ] || [ -L "$root/.sdd" ]; then safe_directory "$root/.sdd" "$root/.sdd"; fi
 if [ -e "$state" ] || [ -L "$state" ]; then
-  validate_state "$state" "$root"
+  validate_state "$state" "$root" resume
   [ "$(cat "$state/plan-path")" = "$plan_id" ] || fail 'состояние принадлежит другому плану'
+  if [ "$(cat "$state/state-version")" = 1 ]; then
+    if [ ! -e "$state/sdd-mode" ]; then
+      (set -o noclobber; printf 'safe\n' > "$state/sdd-mode") || fail 'не удалось закрепить режим'
+    fi
+    marker=$(mktemp "$state/.state-version.XXXXXX")
+    printf '2\n' > "$marker"
+    mv -- "$marker" "$state/state-version"
+  fi
   printf '%s\n' "$state"
   exit 0
 fi
@@ -51,5 +59,5 @@ printf '%s\n' "$plan_hash" > "$state/plan-initial.hash"
   printf '\nСоздание папки не подтверждает согласование или завершение задач.\n'
 } > "$state/progress.md"
 # Marker записывается последним: частично созданная папка не принимается за готовую.
-printf '1\n' > "$state/state-version"
+printf '2\n' > "$state/state-version"
 printf '%s\n' "$state"

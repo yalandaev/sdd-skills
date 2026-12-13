@@ -4,6 +4,15 @@ import { createHash } from 'node:crypto';
 export const hash = value => createHash('sha256').update(value).digest('hex');
 export function need(value, message) { if (!value) throw new Error(message); }
 
+export function expand(template,params) {
+  const result=template.replace(/\{([^{}]+)\}/g,(_,name)=>{
+    need(Object.hasOwn(params,name),'Нет параметра '+name);
+    return params[name];
+  });
+  need(result.trim() && !/[\r\n]/.test(result),'Проверь значение '+template);
+  return result;
+}
+
 function lines(text, includeGherkin = false) {
   let fence = '', gherkin = false;
   const result = [];
@@ -108,27 +117,32 @@ function readSpec(spec) {
 // Один маркер описывает наблюдения для одной ссылки на той же строке.
 function declare(line,refs,targets) {
   const marker=line.match(/@expect\(([^()]*)\)/);
-  if (!line.includes('@expect')) return;
+  const fields=[];
+  if (!line.includes('@expect')) return fields;
   need(marker && line.split('@expect').length===2 && refs.size===1,'Нужна одна ссылка и один @expect(...) в строке '+line);
   for (const pair of marker[1].split(',')) {
     const parts=pair.trim().match(/^([\p{L}][\p{L}\d_.-]*)\s*=\s*(.+)$/u);
     need(parts && !['case','test'].includes(parts[1]),'Проверь имя и значение @expect '+pair);
     const [,key,value]=parts;
+    fields.push(key);
     for (const item of targets) {
       need(!Object.hasOwn(item.expected,key),'Повтор ожидания '+item.id+' '+key);
-      const actual=value.trim().replace(/\{([^{}]+)\}/g,(_,name)=>{
-        need(Object.hasOwn(item.params,name),'Нет параметра '+name+' для '+item.id);
-        return item.params[name];
-      });
+      const actual=expand(value.trim(),item.params);
       need(actual && !/[{}]/.test(actual),'Проверь значение '+pair);
       item.expected[key]=actual;
     }
   }
+  return fields;
+}
+
+function mentionsTitle(line,title) {
+  const parts=line.startsWith('|') ? cells(line) : [line.replace(/^### T-\d+\s+(?:[—–-]\s+)?/,'')];
+  return parts.some(part=>part===title || ['«'+title+'»','"'+title+'"','`'+title+'`'].some(q=>part.includes(q)));
 }
 
 export function obligations(spec,plan) {
   const {rules,cases,items} = readSpec(spec);
-  const links = new Map(), tests = new Map(), tasks = new Map();
+  const links = new Map(), tests = new Map(), tasks = new Map(), groups = new Map();
   let task;
   for (const {line} of lines(plan)) {
     if (/^#{1,3}\s/.test(line)) {
@@ -142,7 +156,7 @@ export function obligations(spec,plan) {
       need(line[m.index+m[0].length]!=='[','Проверь адрес варианта '+line);
       return m[1];
     }));
-    for (const [label,title] of cases) if (title && line.includes(title)) refs.add(label);
+    for (const [label,title] of cases) if (title && mentionsTitle(line,title)) refs.add(label);
     const targets=new Set();
     for (const ref of refs) {
       if (/^check-[\w-]+$/.test(ref) && !items.has(ref))
@@ -155,24 +169,44 @@ export function obligations(spec,plan) {
         if (task) links.get(item.id).add(task);
       }
     }
-    declare(line,refs,targets);
+    const fields=declare(line,refs,targets);
     if (task) tasks.get(task).push(line);
-    if (line.startsWith('|') && refs.size) {
-      const name = cells(line)[0]?.replaceAll('`','').split(/\s+/)[0];
+    const name=line.startsWith('|') && refs.size ?
+      cells(line)[0].replaceAll('`','').replace(/\s+\(параметризованный\)$/i,'').trim() : null;
+    for (const item of targets) {
       if (name) {
         if (!tests.has(name)) tests.set(name,new Set());
-        for (const item of targets) tests.get(name).add(item.id);
+        tests.get(name).add(item.id);
+      }
+      if (fields.length) {
+        if (!groups.has(item.id)) groups.set(item.id,new Map());
+        const byName=groups.get(item.id);
+        if (!byName.has(name)) byName.set(name,[]);
+        byName.get(name).push(...fields);
       }
     }
   }
   for (const [id,body] of tasks) {
     const words = new Set((body.join(' ').match(/[\p{L}\d_.-]+/gu) ?? []).map(w=>w.replace(/\.+$/,'')));
-    for (const [test,refs] of tests) if (words.has(test)) for (const ref of refs) links.get(ref).add(id);
+    for (const [test,refs] of tests) if (words.has(test)) {
+      const labels=new Set([...refs].map(ref=>items.get(ref).label));
+      if (labels.size>1) {
+        need([...refs].some(ref=>links.get(ref).has(id)),'Неоднозначное имя '+test+' в '+id+' — укажи метку или полное имя проверки');
+        continue;
+      }
+      for (const ref of refs) links.get(ref).add(id);
+    }
   }
   need(items.size,'Нет приёмки и отдельных технических проверок');
   for (const item of items.values()) {
     item.tasks = [...(links.get(item.id) ?? [])].sort();
     item.checks = [...tests].filter(([,refs])=>refs.has(item.id)).map(([name])=>name).sort();
+    // У одного теста все эффекты относятся к одному экземпляру операции.
+    // Отдельные строки с разными именами разрешают независимые проверки.
+    const byName=groups.get(item.id);
+    if (byName) item.groups=item.checks.length<=1
+      ? [{check:item.checks[0]??null, fields:Object.keys(item.expected)}]
+      : [...byName].map(([check,fields])=>({check,fields}));
     need(item.tasks.length,'Нет задачи с проверкой для ' + item.id);
     if (item.effects.length>1) need(Object.keys(item.expected).length>=item.effects.length,
       'Не хватает @expect для '+item.id+' · '+item.effects.join(' · '));

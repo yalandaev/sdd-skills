@@ -81,19 +81,27 @@ resolve_plan() {
   printf '%s\n' "$root/$relative"
 }
 validate_state() {
-  local state=$1 root=$2
+  local state=$1 root=$2 item version
   case "$state" in "$root/.sdd/"*) ;; *) fail 'состояние должно находиться в .sdd этого репозитория' ;; esac
   safe_directory "$root/.sdd" "$root/.sdd"
   safe_directory "$state" "$state"
-  [ -f "$state/state-version" ] && [ "$(cat "$state/state-version")" = 1 ] || fail 'неизвестное или незавершённое состояние; не перезаписываю'
+  [ -f "$state/state-version" ] && [ ! -L "$state/state-version" ] || fail 'неизвестное или незавершённое состояние; не перезаписываю'
+  version=$(cat "$state/state-version")
+  case "$version" in 1|2) ;; *) fail 'неизвестная версия состояния' ;; esac
   for item in plan-path plan-initial.hash progress.md; do
     [ -f "$state/$item" ] && [ ! -L "$state/$item" ] || fail "повреждено состояние: $item"
   done
+  # Проверка всей папки обязательна и для состояния без сохранённого режима.
+  check_private_index "$root"
+  git -C "$root" check-ignore -q -- ".sdd/${state##*/}/" || fail 'состояние задачи видно Git'
   if [ -e "$state/sdd-mode" ] || [ -L "$state/sdd-mode" ]; then
-    check_private_index "$root"
-    git -C "$root" check-ignore -q -- ".sdd/${state##*/}/progress.md" || fail 'состояние задачи видно Git'
     [ -f "$state/sdd-mode" ] && [ ! -L "$state/sdd-mode" ] &&
       [ "$(cat "$state/sdd-mode")" = "$(sdd_mode "$root")" ] || fail 'режим изменился: возобнови задачу в исходном режиме'
+  else
+    [ "$version" = 1 ] && [ ! -e "$state/obligations.json" ] && [ ! -e "$state/trace.md" ] ||
+      fail 'утерян режим состояния sdd-mode; проверь сохранённые материалы'
+    [ "${3:-}" = resume ] && [ "$(sdd_mode "$root")" = safe ] ||
+      fail 'для состояния без режима повтори init-state.sh с исходным планом в safe'
   fi
   if private_plan "$(cat "$state/plan-path")"; then
     [ "$(cat "$state/plan-path")" = ".sdd/local/changes/${state##*/}/plan.md" ] &&

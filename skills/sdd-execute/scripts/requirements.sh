@@ -23,15 +23,15 @@ for file in "$rel"/*/spec.md; do
   dir=${file%/*}
   safe_directory "$base/$dir" "$base/$dir"
   [ -s "$file" ] && [ -f "$file" ] && [ ! -L "$file" ] || fail "проверь $file"
-  if [ "$mode" = strict ] && grep -Eq '^Статус: реализовано[.]?[[:space:]]*$' "$file"; then
-    if [ -f "$dir/trace.md" ] || grep -Eq '^[[:blank:]]*\|[[:blank:]]*(FT|QA)-[0-9]+[[:blank:]]+`' "$file"; then
+  if grep -Eq '^Статус: [[:blank:]]*реализовано[.]?[[:space:]]*$' "$file"; then
+    if [ -f "$dir/trace.md" ] || grep -Eq '^[[:blank:]]*(Снято `|\|[[:blank:]]*(FT|QA)-[0-9]+[[:blank:]]+`)' "$file"; then
       bash "$script_dir/trace.sh" "$file" "$dir/plan.md" "$dir/trace.md" >/dev/null
     fi
   fi
   specs+=("$file")
 done
 [ "${#specs[@]}" -gt 0 ] || fail 'нет спецификаций'
-body=$(awk -v mode="$mode" -f "$script_dir/requirements.awk" "${specs[@]}")
+body=$(awk -f "$script_dir/requirements.awk" "${specs[@]}")
 hash=$(printf '%s\n' "$body" | git hash-object --stdin)
 emit() { printf '<!-- sdd-registry-v1 %s -->\n%s\n' "$hash" "$body"; }
 case "${1:-}" in

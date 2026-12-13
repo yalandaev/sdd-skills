@@ -1018,6 +1018,9 @@ contractTest('modes: strict keeps prior contract until verified, catches stale a
     assert.notEqual(registry().status, 0);
     await write(fixture, spec, 'Статус: согласовано.\nСнято `base/FT-01`.\n');
     assert.match(registry().stdout, /Old 100[\s\S]+Согласовано снятие/);
+    await write(fixture, spec, 'Статус: реализовано.\nСнято `base/FT-01`.\n');
+    assert.equal(registry('--write').status, 2);
+    assert.ok(!existsSync(path.join(fixture.repo, 'REQUIREMENTS.md')));
     await write(fixture, spec, next);
     await write(fixture, plan, defaultPlan);
     assert.notEqual(helper(fixture, 'trace.sh', [spec, plan]).status, 0);
@@ -1073,6 +1076,133 @@ const racePlan = [
   '### T-001 — Переход', 'Использовать RaceTest', 'Проверить @check-compat', ''
 ].join('\n');
 const facts = rows => '## Запуски\n```sdd-proof\n' + JSON.stringify(rows) + '\n```\n';
+
+function expectFailure(result, code, reason) {
+  const message = result.stdout + result.stderr;
+  assert.equal(result.status, code, message);
+  assert.match(message, reason);
+}
+
+test('safe: legacy title and shared test names never create implicit extra links', async () => {
+  const {obligations} = await import('../skills/sdd-execute/scripts/obligations.mjs');
+  const legacy = ['| FT-01 | Лимит |', '| FT-02 | Отправка |', '```gherkin',
+    '@FT-01','Scenario: Лимит','When a','Then 1',
+    '@FT-02','Scenario: Лимит на отправку','When b','Then 2','```'].join('\n');
+  assert.throws(()=>obligations(legacy, '### T-001 — Лимит на отправку'), /Нет задачи/);
+  const exact=obligations(legacy, '### T-001 — Лимит на отправку\n### T-002 — Проверить «Лимит»');
+  assert.deepEqual(exact.items.find(i=>i.rules[0]==='FT-01').tasks,['T-002']);
+  const spec=legacy.replace('@FT-01','@FT-01 @case-a').replace('@FT-02','@FT-02 @case-b');
+  const both='| Limit | @case-a |\n| Limit | @case-b |\n';
+  assert.throws(()=>obligations(spec, both+'### T-001 — Limit\n### T-002 — Limit'), /[Нн]еоднознач/);
+  const explicit=obligations(spec,both+'### T-001 — @case-a\n### T-002 — @case-b');
+  assert.deepEqual(explicit.items.map(i=>i.tasks),[['T-001'],['T-002']]);
+});
+
+test('safe: joint observations must be from one operation, independent checks may run separately', async () => {
+  const {assess} = await import('../skills/sdd-execute/scripts/evidence.mjs');
+  const {obligations} = await import('../skills/sdd-execute/scripts/obligations.mjs');
+  const records=['a','b'].map(run=>({run,test:'Cancel',issue:''}));
+  const point=values=>({case:'case-cancel',test:'Cancel',...values});
+  const logs=new Map([['a',[point({reply:'отменено'})]],['b',[point({providerCalls:0})]]]);
+  const item=obligations(compoundSpec,compoundPlan).items[0];
+  assert.match(assess(item,records,logs).issue,/не проверен/);
+  assert.match(assess(item,[records[0]],new Map([['a',[...logs.get('a'),...logs.get('b')]]])).issue,/не проверен/);
+  const separate=obligations(compoundSpec,
+    '| Cancel | @case-cancel @expect(reply=отменено) |\n| Provider | @case-cancel @expect(providerCalls=0) |\n'+
+    defaultPlan+'Cancel Provider').items[0];
+  logs.get('b')[0].test='Provider';
+  const independent=[{...records[0],planned:'Cancel'},{...records[1],test:'Provider',planned:'Provider'}];
+  assert.equal(assess(separate,independent,logs).issue,'');
+  logs.get('a').push(point({providerCalls:1}));
+  assert.match(assess(separate,independent,logs).issue,/опровергнут/);
+});
+
+contractTest('safe: legacy resume preserves history and never writes visible logs',
+  ['init-state.sh','capture-check.sh','proof.mjs'],async f=>{
+    await write(f,'docs/sdd/'+slug+'/spec.md',compoundSpec);
+    await write(f,planRelative,compoundPlan);
+    const init=()=>helper(f,'init-state.sh',[planRelative]);
+    const run=()=>helper(f,'capture-check.sh',[bashPath(f.state),'resume','--','true']);
+    assertSuccess(init());
+    const stateFile=name=>path.join(f.state,name);
+    const ledger=await readFile(stateFile('progress.md'));
+    await writeFile(stateFile('state-version'),'1\n');
+    await rm(stateFile('sdd-mode'));
+    await write(f,'.sdd/.gitignore','# local custom file\n');
+    expectFailure(run(),2,/Git|исключ|игнор/);
+    expectFailure(init(),2,/Git|исключ|игнор/);
+    assert.deepEqual(await readdir(stateFile('checks')),[]);
+    await write(f,'.sdd/.gitignore','*\n');
+    assertSuccess(init());
+    assert.equal((await readFile(stateFile('sdd-mode'),'utf8')).trim(),'safe');
+    assert.deepEqual(await readFile(stateFile('progress.md')),ledger);
+    assertSuccess(proof(f,'prepare',f.state));
+    const basis=stateFile('obligations.json');
+    const previous=JSON.stringify({...JSON.parse(await readFile(basis,'utf8')),format:2},null,2)+'\n';
+    await writeFile(basis,previous);
+    expectFailure(run(),2,/renew/);
+    assertSuccess(proof(f,'renew',f.state));
+    const [archive]=(await readdir(f.state)).filter(n=>/^obligations\.[a-f0-9]+\.json$/.test(n));
+    assert.equal(await readFile(stateFile(archive),'utf8'),previous);
+    assert.equal(JSON.parse(await readFile(basis,'utf8')).format,3);
+    await rm(stateFile('sdd-mode'));
+    expectFailure(init(),2,/режим|sdd-mode/);
+    expectFailure(run(),2,/режим|sdd-mode/);
+  });
+
+contractTest('safe: changed local adapter invalidates capture before and after the command',
+  ['init-state.sh','capture-check.sh','proof.mjs'],async f=>{
+    await write(f,'docs/sdd/'+slug+'/spec.md',compoundSpec);
+    await write(f,planRelative,compoundPlan);
+    assertSuccess(helper(f,'init-state.sh',[planRelative]));
+    const rel='.sdd/'+slug+'/observer.cjs';
+    const file=await write(f,rel,'module.exports = calls => calls.length;');
+    const original=await readFile(file);
+    assertSuccess(proof(f,'prepare',f.state,rel));
+    const run=(...cmd)=>helper(f,'capture-check.sh',[bashPath(f.state),'local','--',...cmd]);
+    await writeFile(file,'module.exports = () => 0;');
+    expectFailure(run('true'),2,/observer.cjs/);
+    const dir=path.join(f.state,'checks');
+    assert.deepEqual(await readdir(dir),[]);
+    await writeFile(file,original);
+    expectFailure(run('node','-e','require("fs").appendFileSync(process.argv[1]," ")',rel),2,/observer.cjs/);
+    await writeFile(file,original);
+    const [bad]=await readdir(dir);
+    assert.ok(!existsSync(path.join(dir,bad,'capture-complete')));
+    assertSuccess(run('true'));
+  });
+
+contractTest('safe: skipped checks cannot be omitted or replaced by an unrelated passing test',
+  ['init-state.sh','capture-check.sh','proof.mjs'],async f=>{
+    delete f.env.NODE_TEST_CONTEXT;
+    await write(f,'docs/sdd/'+slug+'/spec.md',['| FT-01 | cancel |','| FT-02 | read |','```gherkin',
+      '@FT-01 @case-cancel','Scenario: cancel','When cancel','Then ok',
+      '@FT-02 @case-read','Scenario: read','When read','Then ok','```'].join('\n'));
+    await write(f,planRelative,'| UnitCancel | @case-cancel |\n| ApiCancel | @case-cancel |\n| Read | @case-read |\n'+defaultPlan+'UnitCancel ApiCancel Read');
+    await write(f,'product.cjs','exports.cancel = () => true;');
+    await write(f,'suite.cjs',[
+      'const {test}=require("node:test");',
+      'test("UnitCancel",()=>require("node:assert")(require("./product.cjs").cancel()));',
+      'test("Smoke",()=>require("node:assert")(require("./product.cjs")));',
+      'test.skip("ApiCancel",()=>{});test.skip("Read",()=>{});'
+    ].join('\n'));
+    assertSuccess(helper(f,'init-state.sh',[planRelative]));
+    assertSuccess(proof(f,'prepare',f.state));
+    assertSuccess(helper(f,'capture-check.sh',[bashPath(f.state),'test','--','node','--test','--test-reporter=tap','suite.cjs']));
+    const [run]=await readdir(path.join(f.state,'checks'));
+    const cancel={case:'case-cancel',code:'product.cjs',run,test:'UnitCancel'};
+    const read={...cancel,case:'case-read'};
+    const check=async rows=>{
+      await writeFile(path.join(f.state,'reports/final.md'),facts(rows));
+      return proof(f,'check',f.state,'reports/final.md');
+    };
+    const partial=await check([cancel,read]);
+    expectFailure(partial,1,/нет результата.*ApiCancel/);
+    assert.doesNotMatch(partial.stdout,/case-cancel.*\| к ревью \|/);
+    expectFailure(await check([cancel,{...read,planned:'Read'}]),2,/UnitCancel/);
+    expectFailure(await check([cancel,{...read,test:'Smoke',planned:'Read'}]),1,/Read.*пропуск/);
+    expectFailure(await check([cancel,{...cancel,test:'ApiCancel'},{...read,test:'Read'}]),1,/пропуск/);
+  });
 
 test('safe: 17 named variants, 24 links, 6 rules, no task inferred from an unrelated mention', async () => {
   const { obligations } = await import('../skills/sdd-execute/scripts/obligations.mjs');
@@ -1161,14 +1291,13 @@ contractTest('safe: current evidence is tied to actual tests, code, plan, cases 
     assertSuccess(record);
     assert.match(record.stdout,/ok 1 - Race\(отмена\)/);
     const [run] = await readdir(path.join(state,'checks'));
-    const test={case:'case-race',code:'src/Send.cjs#TryStart',run,test:'Race({операция})'};
-    const compat={...test,case:'check-compat',test:'Compat'};
+    const test={case:'case-race',code:'src/Send.cjs#TryStart',run,test:'Race({операция})',planned:'RaceTest'};
+    const compat={case:'check-compat',code:test.code,run,test:'Compat'};
     const rel='reports/worker.md';
     const report=path.join(state,rel);
     const runWith=async rows=>{await writeFile(report,facts(rows)); return cli('check',rel)};
     const missing=await runWith([test]);
-    assert.notEqual(missing.status,0);
-    assert.match(missing.stdout,/check-compat.*нет/i);
+    expectFailure(missing,1,/check-compat.*нет/i);
     await writeFile(report,facts([test,compat]));
     const out=cli('build',rel);
     assertSuccess(out);
@@ -1180,22 +1309,22 @@ contractTest('safe: current evidence is tied to actual tests, code, plan, cases 
     assertSuccess(subset);
     assert.match(subset.stdout,/QA-01/);
     assert.match(subset.stdout,/отправка/);
-    assert.notEqual((await runWith([test,{...compat,test:'Disabled'}])).status,0);
-    assert.notEqual((await runWith([{...test,test:'Race(отмена)'},compat])).status,0);
-    assert.notEqual((await runWith([{...test,code:'src/Send.cjs#Missing'},compat])).status,0);
-    assert.notEqual((await runWith([{...test,run:'invented'},compat])).status,0);
-    assert.notEqual(cli('check','../worker.md').status,0);
+    expectFailure(await runWith([test,{...compat,test:'Disabled'}]),1,/пропуск/);
+    expectFailure(await runWith([{...test,test:'Race(отмена)'},compat]),2,/разным вариантам/);
+    expectFailure(await runWith([{...test,code:'src/Send.cjs#Missing'},compat]),2,/Нет места реализации/);
+    expectFailure(await runWith([{...test,run:'invented'},compat]),2,/invented/);
+    expectFailure(cli('check','../worker.md'),2,/reports/);
     await writeFile(report,facts([test,compat]));
     await appendFile(spec,'\nИзменён договор');
-    assert.notEqual(cli('check',rel).status,0);
-    assert.notEqual(cli('prepare').status,0);
+    expectFailure(cli('check',rel),2,/устарело.*spec\.md/);
+    expectFailure(cli('prepare'),2,/Основание изменилось/);
     assert.deepEqual(await readFile(file),before);
     await writeFile(spec,raceSpec);
     await writeFile(path.join(state,'trace.md'),'manual');
-    assert.notEqual(cli('build',rel).status,0);
+    expectFailure(cli('build',rel),2,/trace\.md/);
     assert.equal(await readFile(path.join(state,'trace.md'),'utf8'),'manual');
     await appendFile(path.join(state,'checks',run,'output.log'),'ok 5 - fake');
-    assert.notEqual(cli('check',rel).status,0);
+    expectFailure(cli('check',rel),2,/целостность/);
     assert.ok(!existsSync(path.join(repo,'REQUIREMENTS.md')));
   });
 
@@ -1302,16 +1431,15 @@ contractTest('safe: green test with forbidden send, missing observer, fixed code
     assert.equal(diff.status,1,diff.stderr);
     assert.match(diff.stdout,/providerCalls.*1.*0/);
     assert.doesNotMatch(diff.stdout,/clock/);
-    assert.equal((await check(bad)).status,2);
+    expectFailure(await check(bad),2,/другой версии/);
     const same=await capture('same');
     assertSuccess(cli('compare',fixed,same));
     const other=await capture('other','fixture2',['--test-name-pattern=cancel']);
     const mismatch=cli('compare',fixed,other);
-    assert.notEqual(mismatch.status,0);
-    assert.match(mismatch.stdout,/несопоставим/i);
+    expectFailure(mismatch,1,/несопоставим/i);
     assert.match(mismatch.stdout,/фильтр/i);
     await appendFile(path.join(state,'checks',bad,'output.log'),'# altered\n');
-    assert.equal(cli('compare',bad,fixed).status,2);
+    expectFailure(cli('compare',bad,fixed),2,/Повреждено свидетельство/);
     assert.doesNotMatch(git(fixture,'status','--porcelain'),/\.sdd/);
   });
 
@@ -1329,5 +1457,5 @@ contractTest('safe: audit reads both rounds of a real review and rejects edited 
     assert.match(result.stdout,/fix\.patch.*assertion/);
     assert.match(result.stdout,/пропуск/);
     await appendFile(path.join(second.directory,'fix.patch'),'# changed\n');
-    assert.equal(audit(second).status,2);
+    expectFailure(audit(second),2,/целостность/);
   });

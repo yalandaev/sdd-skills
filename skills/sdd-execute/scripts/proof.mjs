@@ -5,7 +5,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
-import { obligations, hash, need } from './obligations.mjs';
+import { obligations, expand, hash, need } from './obligations.mjs';
 import { observations, assess, risks } from './evidence.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -62,7 +62,7 @@ function collect(root,state,inputs,base) {
   const plan=inside(root,planRel), spec=inside(root,specRel);
   const files = Object.fromEntries([...new Set([specRel,planRel,...inputs])].sort()
     .map(rel=>[rel,digest(inside(root,rel))]));
-  return {format:2, base, files, ...obligations(read(spec),read(plan))};
+  return {format:3, base, files, ...obligations(read(spec),read(plan))};
 }
 
 function prepare(root,state,inputs,renew) {
@@ -93,6 +93,7 @@ function prepare(root,state,inputs,renew) {
 function current(root,state) {
   const original=read(inside(state,'obligations.json'));
   const saved=JSON.parse(original);
+  need(saved.format===3,'Сверь прежний перечень и выполни renew с полным набором входов, затем повтори проверки');
   const inputs=Object.keys(saved.files);
   const changed=inputs.filter(rel=>digest(inside(root,rel))!==saved.files[rel]);
   let actual;
@@ -137,9 +138,28 @@ export function testResult(lines,name) {
   return /^(ok|Passed|Пройден)$/.test(status) ? '' : 'падение';
 }
 
+const matchesCheck=(test,name)=>test===name || test.startsWith(name+'(') && test.endsWith(')');
+
+function plannedCheck(item,row,test,plannedNames,aliases) {
+  const inferred=item.checks.filter(name=>matchesCheck(test,name));
+  const planned=row.planned ?? (inferred.length===1 ? inferred[0] : null);
+  if (row.planned!==undefined) {
+    need(item.checks.includes(planned),'Нет проверки '+planned+' в плане для '+item.id);
+    need(![...plannedNames].some(name=>name!==planned && matchesCheck(test,name)),
+      'Тест '+test+' уже соответствует другой проверке плана');
+  }
+  if (planned) {
+    need(!aliases.has(test) || aliases.get(test)===planned,'Один тест назначен разным проверкам: '+test);
+    aliases.set(test,planned);
+  }
+  return planned;
+}
+
 function collectFacts(root,state,basis,reports) {
   const cases=new Map(basis.items.map(i=>[i.id,[]]));
   const runs=new Map(), seen=new Map(), snapshots=new Map();
+  const plannedNames=new Set(basis.items.flatMap(item=>item.checks));
+  const aliases=new Map();
   const basisHash=git('hash-object','--no-filters','--',inside(state,'obligations.json'));
   const files=reports.map(rel=>{
     need(rel.startsWith('reports/'),'Нужен путь reports/… относительно STATE');
@@ -173,12 +193,9 @@ function collectFacts(root,state,basis,reports) {
     for (const item of matches) {
       const task=row.task ?? (item.tasks.length===1 ? item.tasks[0] : null);
       need(item.tasks.includes(task),'Проверь задачу '+task+' для '+item.id);
-      const test=row.test.replace(/\{([^{}]+)\}/g,(_,name)=>{
-        need(Object.hasOwn(item.params,name),'Нет параметра '+name);
-        return item.params[name];
-      });
-      need(!/[\r\n]/.test(test),'Проверь имя теста');
-      const key=JSON.stringify([item.label,run,test]);
+      const test=expand(row.test,item.params);
+      const planned=plannedCheck(item,row,test,plannedNames,aliases);
+      const key=JSON.stringify([item.label,test]);
       need(!seen.has(key) || seen.get(key)===item.id,'Один результат назначен разным вариантам '+item.label);
       seen.set(key,item.id);
       const log=runs.get(run);
@@ -186,15 +203,13 @@ function collectFacts(root,state,basis,reports) {
       need(!row.facts || Array.isArray(row.facts),'Нужен массив facts');
       const observations=(row.facts ?? []).map(fact=>{
         need(typeof fact==='string' && fact.trim(),'Пустое наблюдение');
-        const text=fact.replace(/\{([^{}]+)\}/g,(_,name)=>{
-          need(Object.hasOwn(item.params,name),'Нет параметра '+name);
-          return item.params[name];
-        });
+        const text=expand(fact,item.params);
         if (log.includes(text)) return text;
         if (!issue) issue='нет наблюдения';
         return 'не найдено '+text;
       });
-      cases.get(item.id).push({task,code,run,test,observations,issue,report:path.relative(state,file).split(path.sep).join('/')});
+      if (!issue && item.checks.length && !planned) issue='нет связи с проверкой плана · '+test;
+      cases.get(item.id).push({task,code,run,test,planned,observations,issue,report:path.relative(state,file).split(path.sep).join('/')});
     }
   }
   inspectState(state,runs.keys(),files);
@@ -203,8 +218,18 @@ function collectFacts(root,state,basis,reports) {
   for (const item of basis.items) {
     const records=cases.get(item.id);
     if (!records.length) continue;
+    for (const record of records) {
+      if (!record.planned || matchesCheck(record.test,record.planned)) continue;
+      // Переименование не должно скрывать результат под исходным именем.
+      for (const [run,log] of runs) {
+        const status=testResult(log,record.planned);
+        if (status==='нет результата') continue;
+        const original=record.planned+' · '+(status || 'есть отдельный результат')+' ('+run+')';
+        record.issue=[record.issue,original].filter(Boolean).join(' · ');
+      }
+    }
     const result=assess(item,records,byRun);
-    records[0].observations.push(...result.facts);
+    for (const {record,text} of result.facts) record.observations.push(text);
     if (result.issue) records[0].issue=[records[0].issue,result.issue].filter(Boolean).join(' · ');
   }
   return {cases,snapshots};
@@ -230,12 +255,16 @@ function view(basis,cases,query,files,snapshots) {
   for (const item of basis.items) {
     const records=cases.get(item.id);
     const missing=item.tasks.filter(task=>!records.some(r=>r.task===task));
-    if (!missing.length && records.every(r=>!r.issue)) complete++;
+    const omitted=item.checks.filter(check=>!records.some(r=>r.planned===check));
+    const ready=!missing.length && !omitted.length && records.every(r=>!r.issue);
+    if (ready) complete++;
     links+=item.rules.length;
-    const entries=[...records,...missing.map(task=>({task,issue:'нет результата'}))];
+    const entries=[...records,...missing.map(task=>({task,issue:'нет результата'})),
+      ...omitted.map(check=>({task:'—',issue:'нет результата для проверки '+check}))];
     const planned=[...item.checks,...Object.entries(item.expected).map(([k,v])=>k+'='+v)];
     const group=entries.map(r=>[item.rules.join(', ')||'Решение',item.id,r.task,planned.join(' · ')||'—',r.code||'—',
-      r.run ? [r.run,r.test,...r.observations,r.report].join(' · ') : '—',r.issue||'к ревью']);
+      r.run ? [r.run,r.planned && r.planned!==r.test ? r.planned+' → '+r.test : r.test,...r.observations,r.report].join(' · ') : '—',
+      r.issue || (ready ? 'к ревью' : 'вариант требует проверки')]);
     if (!query || group.some(values=>values.some(v=>v.toLowerCase().includes(query.toLowerCase()))))
       for (const values of group) rows.push('| '+values.map(cell).join(' | ')+' |');
   }
@@ -350,12 +379,17 @@ function main([cmd,arg,...args]) {
   }
   const usage='proof.mjs plan SPEC PLAN | prepare|renew STATE [INPUT...] | check|build STATE [reports/FILE...] | show STATE QUERY [reports/FILE...] | audit STATE TASK review.ID | compare STATE OLD_RUN NEW_RUN';
   if (!cmd || cmd==='--help') return console.log(usage);
-  need(arg && ['prepare','renew','check','build','show','audit','compare'].includes(cmd),usage);
+  need(arg && ['prepare','renew','check','build','show','audit','compare','verify-inputs'].includes(cmd),usage);
   const root=fs.realpathSync(git('rev-parse','--show-toplevel'));
   const name=path.basename(arg);
   const state=inside(root,'.sdd/'+name,true);
   need(fs.realpathSync(arg)===fs.realpathSync(state) && name!=='local','Нужен STATE этой рабочей копии');
   need(read(inside(state,'sdd-mode')).trim()==='safe','Помощник только для safe');
+  if (cmd==='verify-inputs') {
+    need(!args.length,usage);
+    current(root,state);
+    return;
+  }
   if (cmd==='audit' || cmd==='compare') {
     need(args.length===2,usage);
     if (cmd==='audit') return audit(state,...args);

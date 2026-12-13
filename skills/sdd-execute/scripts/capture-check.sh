@@ -15,9 +15,12 @@ root=$(repository)
 state=$(physical_dir "$state_input")
 validate_state "$state" "$root"
 proof_basis=''
-if [ -f "$state/sdd-mode" ] && [ "$(cat "$state/sdd-mode")" = safe ] && [ -f "$state/obligations.json" ]; then
+if [ "$(cat "$state/sdd-mode")" = safe ] && { [ -e "$state/obligations.json" ] || [ -L "$state/obligations.json" ]; }; then
   regular_file "$state/obligations.json"
+  require node
   proof_basis=$(git hash-object --no-filters -- "$state/obligations.json")
+  # Проверяем и сами входы, в том числе игнорируемые Git локальные адаптеры.
+  node "$script_dir/proof.mjs" verify-inputs "$state"
   [[ "${SDD_ENV:-}" =~ ^[a-zA-Z0-9._-]{0,80}$ ]] || fail 'SDD_ENV должен быть коротким именем профиля без секретов'
 fi
 require mktemp; require tee
@@ -62,7 +65,8 @@ else
   after_fp=unknown; capture_status=snapshot-failed
 fi
 if [ -n "$proof_basis" ] && { [ -L "$state/obligations.json" ] || [ ! -f "$state/obligations.json" ] ||
-    [ "$proof_basis" != "$(git hash-object --no-filters -- "$state/obligations.json")" ]; }; then
+    [ "$proof_basis" != "$(git hash-object --no-filters -- "$state/obligations.json")" ] ||
+    ! node "$script_dir/proof.mjs" verify-inputs "$state"; }; then
   capture_status=obligations-changed
 fi
 write_result "$@"

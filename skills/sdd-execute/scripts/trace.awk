@@ -23,6 +23,15 @@ file == 1 && !fence && line ~ /^\|[ \t]*(FT|QA)-[0-9]+[ \t]*[`|]/ {
   if (a[1] in req) bad("Дублируется " a[1])
   req[a[1]] = 1
 }
+file == 1 && !fence && line ~ /^Снято `/ {
+  split(line, target, /`/)
+  labelRemoved = "case-remove-" ++removed
+  if (known[labelRemoved]++ || !target[2]) bad("Проверь снятие: " line)
+  k = labelRemoved "/1"
+  expected[k] = "Снято " target[2]
+  ordered[++n] = k
+  next
+}
 file == 1 && fence == "gherkin" {
   if (line ~ /^@/) {
     finish()

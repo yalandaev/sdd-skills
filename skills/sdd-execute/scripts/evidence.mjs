@@ -23,26 +23,34 @@ export function observations(lines) {
 }
 
 export function assess(item,records,byRun) {
-  const facts=[],gaps=[],conflicts=[];
-  const selected=new Set(records.map(r=>r.run));
-  for (const [key,expected] of Object.entries(item.expected)) {
-    let count=0;
-    for (const run of selected) {
-      const seen=new Set();
-      for (const point of byRun.get(run)) {
-        if (point.case!==item.id || !Object.hasOwn(point,key)) continue;
+  const facts=[],gaps=[],conflicts=[],points=[];
+  const keys=Object.keys(item.expected);
+  for (const run of new Set(records.map(r=>r.run))) {
+    const seen=new Set();
+    for (const point of byRun.get(run)) {
+      if (point.case!==item.id) continue;
+      const source=run+' · '+point.test;
+      const record=records.find(r=>r.run===run && r.test===point.test && !r.issue);
+      if (record) points.push({point,record});
+      for (const key of keys) {
+        if (!Object.hasOwn(point,key)) continue;
         const actual=String(point[key]);
-        const source=run+' · '+point.test;
         // Противоречие не исчезает при выборе другого теста того же варианта.
-        if (actual!==expected) conflicts.push(key+' ожидалось '+expected+', получено '+actual+' ('+source+')');
-        if (seen.has(point.test)) gaps.push('неоднозначное наблюдение '+key+' ('+source+')');
-        seen.add(point.test);
-        if (!records.some(r=>r.run===run && r.test===point.test && !r.issue)) continue;
-        count++;
-        facts.push(key+'='+actual+' ('+source+')');
+        if (actual!==item.expected[key]) conflicts.push(key+' ожидалось '+item.expected[key]+', получено '+actual+' ('+source+')');
+        const id=JSON.stringify([point.test,key]);
+        if (seen.has(id)) gaps.push('неоднозначное наблюдение '+key+' ('+source+')');
+        seen.add(id);
+        if (record) facts.push({record,text:key+'='+actual+' ('+source+')'});
       }
     }
-    if (!count) gaps.push(key+' ожидалось '+expected);
+  }
+  for (const {check,fields} of item.groups ?? [{fields:keys}]) {
+    if (!fields.length) continue;
+    const eligible=points.filter(({record})=>!check || record.planned===check);
+    if (eligible.some(({point})=>fields.every(k=>Object.hasOwn(point,k)))) continue;
+    const missing=fields.filter(k=>!eligible.some(({point})=>Object.hasOwn(point,k)));
+    if (missing.length) gaps.push(...missing.map(k=>k+' ожидалось '+item.expected[k]));
+    else gaps.push('нет совместного наблюдения для одной операции · '+fields.join(', '));
   }
   const issues=[];
   if (conflicts.length) issues.push('опровергнут · '+conflicts.join(' · '));

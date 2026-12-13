@@ -9,10 +9,9 @@ function visit(id,    i) {
   color[id]=2
 }
 function show(id,    link,title) {
-  if (mode=="safe") title="Требует сверки · " status[id]
-  else title=(pending[id] ? "Согласовано" : (isBase[id] ? "Исходное" : "Реализовано"))
+  title=(pending[id] ? "Согласовано" : (isBase[id] ? "Исходное" : "Реализовано"))
   link="[" id "](" path[id] ")"
-  if (mode=="strict" && !pending[id] && !isBase[id]) link=link " · [итог](" folder[id] "/trace.md)"
+  if (!pending[id] && !isBase[id]) link=link " · [итог](" folder[id] "/trace.md)"
   print "| " title " | " key[id] " | " body[id] " | " link " |"
 }
 FNR==1 {
@@ -30,7 +29,7 @@ fence { next }
 }
 state=="черновик" { next }
 state!="согласовано" && state!="реализовано" && state!="исходное правило" {
-  if (mode=="strict" && line ~ /^\|[ \t]*(FT|QA)-[0-9]+[ \t]+`/) bad("Отсутствует или неизвестен статус: " FILENAME)
+  if (line ~ /^\|[ \t]*(FT|QA)-[0-9]+[ \t]+`/ || line ~ /^Снято `/) bad("Отсутствует или неизвестен статус: " FILENAME)
   next
 }
 line ~ /^\|[ \t]*(FT|QA)-[0-9]+[ \t]*[`|]/ {
@@ -39,13 +38,11 @@ line ~ /^\|[ \t]*(FT|QA)-[0-9]+[ \t]*[`|]/ {
   split(field,a,/[ \t]+/); id=change "/" a[1]
   if (id in key) bad("Повтор редакции: " id)
   if (a[2] && a[2] !~ /^`[A-Za-z0-9][A-Za-z0-9_.-]*`$/) bad("Неверный ключ: " id)
-  if (mode=="strict") {
-    if (!a[2]) { missing[change]=id; next }
-    if (a[3] || headers!=1) bad("Неоднозначная редакция: " id)
-    keyed[change]=1
-  }
-  key[id]=(a[2] ? a[2] : id)
-  status[id]=state; pending[id]=(state=="согласовано"); isBase[id]=(state=="исходное правило")
+  if (!a[2]) { missing[change]=id; next }
+  if (a[3] || headers!=1) bad("Неоднозначная редакция: " id)
+  keyed[change]=1
+  key[id]=a[2]
+  pending[id]=(state=="согласовано"); isBase[id]=(state=="исходное правило")
   path[id]=FILENAME; folder[id]=dir; order[++n]=id
   text=clean(substr(line,sep+1)); sub(/[ \t]*\|$/,"",text)
   if (!text) bad("Пустое требование: " id)
@@ -54,7 +51,8 @@ line ~ /^\|[ \t]*(FT|QA)-[0-9]+[ \t]*[`|]/ {
   gsub(/\]\(\.\.\//, "](" dir "/../", text)
   body[id]=text
 }
-mode=="strict" && (line ~ /^(FT|QA)-[0-9]+ заменяет `/ || line ~ /^Снято `/) {
+line ~ /^(FT|QA)-[0-9]+ заменяет `/ || line ~ /^Снято `/ {
+  if (headers!=1 || state=="исходное правило") bad("Нужно отдельное изменение для замены или снятия: " FILENAME)
   split(line, token, /`/); split(line, name, /[ \t]+/)
   from=change "/" name[1]; to=token[2]
   if (name[1]!="Снято") pending[from]=(state=="согласовано")
@@ -83,7 +81,7 @@ END {
   }
   for (i=1;i<=n;i++) {
     id=order[i]
-    if (retired[id] || mode=="safe") continue
+    if (retired[id]) continue
     if (!pending[id] && active[key[id]]++) bad("Две действующие редакции: " key[id])
     if (pending[id] && proposed[key[id]]++) bad("Две предложенные редакции: " key[id])
   }
@@ -92,7 +90,7 @@ END {
     if (pending[id] && active[key[id]] && !num[id]) bad("Нет ссылки на заменяемую редакцию: " id)
   }
   if (errors) exit 2
-  print (mode=="safe" ? "# Личная история требований\n\nСверь с текущими кодом, тестами и решениями команды." : "# Реестр требований проекта\n\nТолько учтённые правила. Согласованные изменения ещё не действуют.")
+  print "# Реестр требований проекта\n\nТолько учтённые правила. Согласованные изменения ещё не действуют."
   print "\n| Состояние | Ключ | Правило | Источник |"
   print "|---|---|---|---|"
   for(i=1;i<=n;i++) if (!retired[order[i]] && !pending[order[i]]) show(order[i])
