@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile, readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { obligations } from '../skills/sdd-execute/scripts/obligations.mjs';
 
 const root = process.env.SDD_PLUGIN_ROOT
   ? path.resolve(process.env.SDD_PLUGIN_ROOT)
@@ -123,6 +124,39 @@ test('Примеры показывают успешный путь до при�
     const heading = intro.match(/^### (.+)$/m)[1].toLowerCase().replaceAll(' ', '-');
     assert.ok(acceptance.includes('(#' + heading + ')'));
     if (tag === '@case-cancel') assert.match(acceptance, /@case-mixed/);
+  }
+});
+
+test('Тематическая памятка доступна скиллам, подробный разбор остаётся в документации', async () => {
+  const read = file => readFile(path.join(root, file), 'utf8');
+  const guide = await read('temporal-logic.md');
+  const topics = [...guide.matchAll(/^### (\d+)\. /gm)].map(m => Number(m[1]));
+  assert.deepEqual(topics, Array.from({length: 12}, (_, i) => i + 1));
+  for (const file of ['README.md', 'how-it-works.md', 'changelog.md'])
+    assert.ok((await read(file)).includes('](temporal-logic.md)'), file);
+  const index = await read('shared/references/domains.md');
+  assert.ok(index.includes('](domain-temporal.md)'));
+  const entries = Object.keys(requiredReferences).map(name => 'skills/' + name + '/SKILL.md');
+  for (const file of [...entries, 'shared/references/domains.md', 'shared/references/domain-temporal.md']) {
+    const source = await read(file);
+    assert.ok(!source.includes('temporal-logic.md'), file);
+    if (entries.includes(file)) assert.ok(source.includes('/domain-temporal.md'), file);
+  }
+});
+
+test('Пример из руководства проверяет два исхода гонки одним тестом без новых полей', async () => {
+  const guide = await readFile(path.join(root, 'how-it-works.md'), 'utf8');
+  const spec = guide.split('## Спецификация и два исхода гонки')[1].split('## План и критерии успеха')[0];
+  const row = guide.split('\n').find(line => line.startsWith('| Race |'));
+  assert.ok(row);
+  const {items} = obligations(spec, row + '\n### T-001 — Отмена\nRace');
+  assert.deepEqual(items.map(item => item.id).sort(), ['case-race[действие=отмена]', 'case-race[действие=отправка]'].sort());
+  for (const item of items) {
+    assert.deepEqual(item.tasks, ['T-001']);
+    assert.deepEqual(item.checks, ['Race']);
+    const cancel = item.params['действие'] === 'отмена';
+    assert.deepEqual(item.expected, {first: item.params['действие'], reply: cancel ? 'отменено' : 'уже отправлено',
+      stored: cancel ? 'отменено' : 'отправлено', providerCalls: cancel ? '0' : '1'});
   }
 });
 
