@@ -199,3 +199,9 @@ node --test tests/packages.test.mjs tests/helpers.test.mjs
 Перед продолжением и итогом [check-state.sh](skills/sdd-execute/references/state-check.md) проверяет техническую целостность выбранных штатных материалов. Он не меняет статусы задач и не заменяет оценку готовности. Для существующего пути плана используй `init-state.sh PLAN --change ИМЯ`; при неподдерживаемом состоянии Git или недоступных помощниках предусмотрена [альтернативная фиксация и сверка](skills/sdd-execute/references/alternative-evidence.md) с теми же условиями готовности.
 
 Предметные материалы охватывают эксплуатацию, безопасность, данные, интеграции, события, хранение, UI и предметное ревью. [Указатель тем](shared/references/domains.md) определяет применимые разделы; примеры контрактов находятся в [shared/assets/examples](shared/assets/examples/). Исполнитель получает относящийся раздел с причиной чтения; весь каталог автоматически не загружается.
+
+## Источники вдохновения
+
+- [Matt Pocock Skills](https://github.com/mattpocock/skills)
+- [Superpowers](https://github.com/obra/superpowers)
+- [GRACE 7 Original — от наивных SDD и TDD к доказательному тестированию на манер Lean у математиков](https://m.vk.ru/@turboplanner-grace-7)
