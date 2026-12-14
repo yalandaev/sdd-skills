@@ -8,17 +8,19 @@ if [ "${1:-}" = --help ]; then
   printf '%s\n' 'Использование: bash check-state.sh STATE [--task T-001] [--review REVIEW.DIFF] [--current] [--check RESULT.MD]... [--report REPORT.MD]...' \
     'Без --review проверки сравниваются с текущей копией; с --review — с выбранным пакетом.' \
     '--current дополнительно требует совпадения выбранного пакета с текущей копией.' \
+    '--packages проверяет последние опубликованные пакеты задач для общей сверки.' \
     'Exit 0: технически согласованы только перечисленные основания; готовность оценивает ведущий.'
   exit 0
 fi
 [ "$#" -ge 1 ] || fail 'нужен STATE; см. --help'
 state_input=$1; shift
-task='' review='' current=false
+task='' review='' current=false packages=false
 checks=() reports=()
 while [ "$#" -gt 0 ]; do
   option=$1; shift
   case "$option" in
     --current) current=true ;;
+    --packages) packages=true ;;
     --task|--review|--check|--report)
       [ "$#" -gt 0 ] && [ -n "$1" ] || fail "нужен аргумент $option"
       case "$option" in
@@ -96,6 +98,13 @@ for task_dir in "$state/tasks/"*; do
   if [ -e "$task_dir/baseline" ] || [ -L "$task_dir/baseline" ]; then
     checkpoint "$task_dir/baseline" baseline "$id"
     baselines=$((baselines + 1))
+    if [ "$packages" = true ] && [ -e "$task_dir/last-review" ]; then
+      regular_file "$task_dir/last-review"
+      latest=$(cat "$task_dir/last-review")
+      [[ "$latest" =~ ^review\.[A-Za-z0-9]+$ ]] || fail 'неверный указатель последнего ревью'
+      checkpoint "$task_dir/$latest" review "$id"
+      printf 'package: %s %s\n' "$id" "$latest"
+    fi
   fi
   for candidate in "$task_dir/"review.* "$task_dir/".baseline.*; do
     safe_directory "$candidate" "$candidate"
@@ -167,6 +176,8 @@ done
 if [ -n "${current_snapshot:-}" ]; then
   [ "$current_snapshot" = "$(bash "$script_dir/snapshot.sh" "$root" "$state")" ] || fail 'рабочая копия изменилась во время проверки состояния'
 fi
+printf 'basis_root: %s\n' "$root"
+printf 'basis_head: %s\nbasis_fingerprint: %s\n' "$basis_head" "$basis_fp"
 printf 'check_status: consistent\nbasis: %s\nplan_changed: %s\nbaselines: %s\nchecks: %s\nreports: %s\nincomplete_packages: %s\n' \
   "$selected" "$plan_changed" "$baselines" "${#checks[@]}" "${#reports[@]}" "$incomplete"
 printf 'Проверены только выбранные технические основания. Готовность, смысл отчётов и согласования оценивает ведущий.\n'

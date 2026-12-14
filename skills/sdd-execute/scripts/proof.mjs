@@ -1,10 +1,12 @@
 #!/usr/bin/env node
-// Локальная сверка safe. Отчёт — только представление, ни один статус из него не читается.
+// Локальная сверка safe. Заключения могут только ограничить результат проверки фактов.
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { results, history, describe, unresolved } from './history.mjs';
+import { parseReview, reviewState, reviewGate, decision } from './reviews.mjs';
 import { obligations, expand, hash, need } from './obligations.mjs';
 import { observations, assess, risks } from './evidence.mjs';
 
@@ -44,7 +46,7 @@ function replace(file, content, previous) {
   } finally { if (stat(temp)) fs.unlinkSync(temp); }
 }
 
-function inspectState(state, runs, reports, review) {
+function inspectState(state, runs, reports, review, packages=false) {
   const installed = path.join(process.env.ProgramFiles || 'C:/Program Files','Git','bin','bash.exe');
   const shell = process.platform==='win32' && fs.existsSync(installed) ? installed : 'bash';
   const native = p => p.replaceAll(path.sep,'/');
@@ -52,7 +54,8 @@ function inspectState(state, runs, reports, review) {
   for (const run of runs) args.push('--check',native(inside(state,'checks/'+run+'/result.md')));
   for (const file of reports) args.push('--report',native(file));
   if (review) args.push('--task',review.task,'--review',native(review.file));
-  execFileSync(shell,args,options);
+  if (packages) args.push('--packages');
+  return execFileSync(shell,args,options);
 }
 
 function collect(root,state,inputs,base) {
@@ -125,17 +128,7 @@ function facts(file) {
 
 export function testResult(lines,name) {
   if (/\s#\s*(skip|todo)\b/i.test(name)) return 'пропуск или пометка';
-  // Достаточно именованного TAP или обычного вывода dotnet test с подробностями.
-  // Сохраняем регистр и параметры имени. Только у dotnet отсекаем длительность.
-  const tap=/^(not ok|ok)(?: +[0-9]+)?(?: +-)? +(.+?)(?: +(#.*))?$/;
-  const dotnet=/^(Passed|Failed|Skipped|Пройден|Пропущен|Не пройден) +(.+?)(?: +\[(?:< *)?\d+(?:[.,]\d+)? *(?:ms|s|m|h|мс|с|мин|ч)(?: +\d+ *(?:ms|s|m|мс|с|мин))*\])?$/;
-  const hits=lines.map(line=>line.trim()).map(line=>line.match(tap) || line.match(dotnet))
-    .filter(match=>match && match[2]===name);
-  if (!hits.length) return 'нет результата';
-  if (hits.length>1) return 'неоднозначный результат';
-  const [,status,,note]=hits[0];
-  if (note || /^(Skipped|Пропущен)$/.test(status)) return 'пропуск или пометка';
-  return /^(ok|Passed|Пройден)$/.test(status) ? '' : 'падение';
+  return results(lines).get(name) ?? 'нет результата';
 }
 
 const matchesCheck=(test,name)=>test===name || test.startsWith(name+'(') && test.endsWith(')');
@@ -155,7 +148,7 @@ function plannedCheck(item,row,test,plannedNames,aliases) {
   return planned;
 }
 
-function collectFacts(root,state,basis,reports) {
+function collectFacts(root,state,basis,reports,packages=false) {
   const cases=new Map(basis.items.map(i=>[i.id,[]]));
   const runs=new Map(), seen=new Map(), snapshots=new Map();
   const plannedNames=new Set(basis.items.flatMap(item=>item.checks));
@@ -183,6 +176,7 @@ function collectFacts(root,state,basis,reports) {
       const meta=inside(state,'checks/'+run+'/result.md');
       held.set(meta,digest(meta));
       const metadata=read(meta);
+      need(optional(metadata,'proof_phase','check')==='check','Контрольный запуск не служит подтверждением · '+run);
       need(field(metadata,'proof_basis')===basisHash,'Устарел запуск '+run+' · другой перечень. Нужна актуальная проверка');
       const before=inside(state,'checks/'+run+'/before.txt');
       held.set(before,digest(before));
@@ -212,7 +206,7 @@ function collectFacts(root,state,basis,reports) {
       cases.get(item.id).push({task,code,run,test,planned,observations,issue,report:path.relative(state,file).split(path.sep).join('/')});
     }
   }
-  inspectState(state,runs.keys(),files);
+  const inspection=inspectState(state,runs.keys(),files,null,packages);
   for (const [file,original] of held) need(digest(file)===original,'Изменилось свидетельство '+file);
   const byRun=new Map([...runs].map(([run,lines])=>[run,observations(lines)]));
   for (const item of basis.items) {
@@ -232,7 +226,7 @@ function collectFacts(root,state,basis,reports) {
     for (const {record,text} of result.facts) record.observations.push(text);
     if (result.issue) records[0].issue=[records[0].issue,result.issue].filter(Boolean).join(' · ');
   }
-  return {cases,snapshots};
+  return {cases,snapshots,inspection,held};
 }
 
 // Список кандидатов для обратного прохода. Включает и старые незакоммиченные правки.
@@ -290,6 +284,10 @@ function field(text,key) {
   return values[0].slice(key.length+2);
 }
 
+function optional(text,key,fallback) {
+  return text.split(/\r?\n/).some(line=>line.startsWith(key+':')) ? field(text,key) : fallback;
+}
+
 // Исторические результаты можно сопоставлять, но ими нельзя закрывать текущую задачу.
 // Проверяем копию байтов, с которой будем работать, по манифесту capture-check.
 function historical(state,run) {
@@ -301,7 +299,8 @@ function historical(state,run) {
   const actual=names.map(name=>{
     const bytes=fs.readFileSync(inside(dir,name));
     data[name]=bytes.toString('utf8');
-    const blob=execFileSync('git',['hash-object','--stdin'],{...options,input:bytes,stdio:'pipe'}).trim();
+    const blob=createHash(manifest.indexOf('\t')===64 ? 'sha256' : 'sha1')
+      .update('blob '+bytes.length+'\0').update(bytes).digest('hex');
     return blob+'\t'+name;
   });
   need(read(inside(dir,'capture-complete')).trim()==='1' && actual.join('\n')===manifest,
@@ -313,7 +312,8 @@ function historical(state,run) {
   const log=data['output.log'].split(/\r?\n/);
   const argv=meta.split('```bash\n')[1]?.split('\n')[0];
   need(argv,'Нет команды запуска '+run);
-  return {meta,log,argv,root:data['repo-root'],points:observations(log)};
+  return {meta,log,argv,root:data['repo-root'],points:observations(log),seal:hash(manifest),
+    version:field(data['before.txt'],'head')+' · '+field(meta,'before_fingerprint')};
 }
 
 function compare(state,basis,oldRun,newRun) {
@@ -371,15 +371,163 @@ function audit(state,task,version) {
   else console.log(findings.join('\n'));
 }
 
+function allAttempts(state,inspection) {
+  const basis=git('hash-object','--no-filters','--',inside(state,'obligations.json'));
+  const root=field(inspection,'basis_root');
+  const runs=[], errors=[];
+  for (const id of fs.readdirSync(inside(state,'checks',true)).sort()) {
+    try {
+      const {meta,log,root:owner,...data}=historical(state,id);
+      need(owner.trim()===root,'Другая рабочая копия');
+      const original=optional(meta,'proof_basis','legacy');
+      runs.push({...data,id,tests:results(log),time:field(meta,'started_utc'),cwd:field(meta,'cwd'),
+        basis:original,currentBasis:original===basis,exit:Number(field(meta,'exit_code')),
+        phase:optional(meta,'proof_phase','check'),suite:optional(meta,'proof_suite','auto'),
+        env:optional(meta,'proof_env','unknown')});
+    } catch (e) { errors.push(id+' · '+e.message); }
+  }
+  return {runs,errors};
+}
+
+function reviewFiles(state) {
+  const reports=[], workers=[];
+  function scan(dir) {
+    for (const entry of fs.readdirSync(inside(state,dir,true),{withFileTypes:true}).sort((a,b)=>a.name.localeCompare(b.name))) {
+      const file=dir+'/'+entry.name;
+      need(!entry.isSymbolicLink(),'Ссылка в reports · '+file);
+      if (entry.isDirectory()) { scan(file); continue; }
+      if (!/\.md$/i.test(file)) continue;
+      const source=read(inside(state,file));
+      if (/^review-(?:T-\d+|behavior|integration|tests|extra-[\w-]+)-\d+\.md$/i.test(entry.name) ||
+          /^```sdd-review/m.test(source))
+        reports.push({...parseReview(source,file),digest:hash(source)});
+      if (/^```sdd-proof/m.test(source)) workers.push(file);
+    }
+  }
+  scan('reports');
+  return {reports,workers};
+}
+
+function packageKeys(state,basis,inspection) {
+  const packages=new Map();
+  for (const [,task,version] of inspection.matchAll(/^package: (T-\d+) (review\.\w+)\r?$/gm)) {
+    const dir=inside(state,'tasks/'+task+'/'+version,true);
+    const seal=digest(inside(dir,'integrity.tsv'));
+    packages.set(task,version+':'+hash(serial([basis,task,version,seal])));
+  }
+  return packages;
+}
+
+// В контекст допускаем прежние отчёты как указатели. В итоговую сверку они не попадают.
+function explain(root,state,basis,id,files,review,rows,packages) {
+  const f=review.findings.get(id);
+  need(f,'Нет находки '+id);
+  const task=f.task ?? (f.role.startsWith('T-') ? f.role : undefined);
+  const items=basis.items.filter(i=>f.case ? i.id===f.case : task && i.tasks.includes(task));
+  const tasks=new Set(task ? [task] : items.flatMap(i=>i.tasks));
+  const labels=new Set(items.flatMap(i=>[i.id,i.label]));
+  const tests=new Set(items.flatMap(i=>i.checks)), runs=new Set();
+  const spec=path.posix.join(path.posix.dirname(read(inside(state,'plan-path')).trim()),'spec.md');
+  const specText=read(inside(root,spec)).split(/\r?\n/);
+  console.log(serial(f),'План · '+read(inside(state,'plan-path')).trim(),'Основание · '+hash(serial(basis)));
+  if (!items.length) console.log('Нет точной связи с текущим перечнем. Сверь область находки и прежнюю версию.');
+  for (const rule of new Set(items.flatMap(item=>item.rules)))
+    console.log(specText.find(line=>line.includes('|') && line.includes(rule)) ?? rule);
+  for (const item of items) console.log(serial(item));
+  for (const t of tasks) {
+    const version=packages.get(t)?.split(':')[0];
+    if (!version) { console.log(t+' · нет пакета'); continue; }
+    const dir='tasks/'+t+'/'+version+'/';
+    console.log(dir+'review.diff',read(inside(state,dir+'brief.md')));
+    if (read(inside(state,dir+'previous-package')).trim()!=='none') console.log(dir+'fix.patch',dir+'fix-index.patch');
+  }
+  for (const file of files) for (const link of facts(inside(state,file))) {
+    if (!labels.has(link.case) && link.code!==f.where) continue;
+    console.log('Указатель из '+file+' · '+JSON.stringify(link));
+    runs.add(link.run);
+    for (const item of items) if ([item.id,item.label].includes(link.case)) tests.add(expand(link.test,item.params));
+  }
+  for (const row of rows) {
+    const relevant=[...row.tests].filter(([name])=>[...tests].some(t=>matchesCheck(name,t)));
+    if (!runs.has(row.id) && !relevant.length && !row.points.some(p=>labels.has(p.case))) continue;
+    console.log('checks/'+row.id+'/result.md · '+describe(row));
+    for (const [name,status] of relevant) console.log(name+' · '+(status || 'успех'));
+    for (const point of row.points) if (labels.has(point.case)) console.log(JSON.stringify(point));
+    runs.delete(row.id);
+  }
+  for (const run of runs) console.log('Нет целого результата · '+run);
+}
+
+function reviewCommand(cmd,root,state,basis,args) {
+  const taskKey=cmd==='review-key' && args.length===1 && /^T-\d+$/.test(args[0]);
+  const final=cmd==='finalize' || cmd==='review-key' && !taskKey;
+  const id=cmd==='explain' ? args.shift() : undefined;
+  need(cmd!=='history' || !args.length,'history STATE читает все попытки');
+  const selected=final || cmd==='explain' && args.length;
+  const data=selected ? collectFacts(root,state,basis,args,true) :
+    {inspection:inspectState(state,[],[],null,cmd!=='history')};
+  const {inspection,cases,snapshots}=data;
+  const version=field(inspection,'basis_head')+' · '+field(inspection,'basis_fingerprint');
+  const packages=packageKeys(state,basis,inspection);
+  if (taskKey) {
+    need(packages.has(args[0]),'Нет проверенного пакета '+args[0]);
+    const dir=inside(state,'tasks/'+args[0]+'/'+packages.get(args[0]).split(':')[0],true);
+    need(version===read(inside(dir,'head')).trim()+' · '+read(inside(dir,'fingerprint')).trim() &&
+      digest(inside(dir,'plan.md'))===basis.files[read(inside(state,'plan-path')).trim()],
+      'Пакет задачи устарел. Перед ревью собери новый пакет');
+    return console.log(packages.get(args[0]));
+  }
+  const {runs,errors}=allAttempts(state,inspection);
+  const rows=history(runs,basis);
+  if (cmd==='history' || cmd==='explain') {
+    for (const error of errors) console.error(error);
+    if (errors.length) process.exitCode=2;
+    if (cmd==='history') {
+      console.log(rows.map(describe).join('\n') || 'Нет записанных попыток');
+      if (!errors.length && rows.some(r=>r.issues.length)) process.exitCode=1;
+      return;
+    }
+  }
+  need(!final || !errors.length,errors.join('\n'));
+  const {reports,workers}=reviewFiles(state);
+  const review=reviewState(reports);
+  if (cmd==='explain') {
+    console.log('Сейчас · '+version);
+    explain(root,state,basis,id,workers,review,rows,packages);
+    if (!selected) return;
+    const match=review.findings.get(id);
+    const query=match.case || match.task || (match.role.startsWith('T-') ? match.role : null);
+    return console.log(view(basis,cases,query,[],snapshots).text);
+  }
+  // Одно основание для всех финальных линз. Их собственные ответы в ключ не входят.
+  const key=hash(serial([basis,version,[...packages],reports.filter(r=>r.role.startsWith('T-')).map(r=>r.digest),
+    args.map(rel=>[rel,data.held.get(inside(state,rel))]),runs.map(r=>[r.id,r.seal])]));
+  need(serial(current(root,state))===serial(basis),'Изменилось основание');
+  if (cmd==='review-key') return console.log(key);
+  const result=view(basis,cases,null,unlinked(root,basis,cases),snapshots);
+  const {blocks,pending,deferred,analysis}=reviewGate(review,packages,key,basis);
+  pending.push(...unresolved(rows,analysis,version));
+  if (!result.ready) pending.push('не подтверждены все обязательства');
+  const contradicted=[...cases.values()].flat().some(r=>r.issue.includes('опровергнут'));
+  const verdict=decision(result.ready,contradicted,{blocks,pending});
+  console.log(result.text,'\nКлюч ревью · '+key);
+  for (const reason of blocks) console.log('Блокер · '+reason);
+  for (const reason of pending) console.log('Не проверено · '+reason);
+  for (const reason of deferred) console.log('Отложено · '+reason);
+  console.log('Итог · '+verdict);
+  if (verdict!=='блокеров не найдено') process.exitCode=1;
+}
+
 function main([cmd,arg,...args]) {
   if (cmd==='plan') {
     need(arg && args.length===1,'plan SPEC PLAN');
     console.log(serial(obligations(read(arg),read(args[0]))));
     return;
   }
-  const usage='proof.mjs plan SPEC PLAN | prepare|renew STATE [INPUT...] | check|build STATE [reports/FILE...] | show STATE QUERY [reports/FILE...] | audit STATE TASK review.ID | compare STATE OLD_RUN NEW_RUN';
+  const usage='proof.mjs plan SPEC PLAN | prepare|renew STATE [INPUT...] | check|build|finalize STATE [reports/FILE...] | show|explain STATE QUERY [reports/FILE...] | audit STATE TASK review.ID | compare STATE OLD_RUN NEW_RUN | history STATE | review-key STATE [T-001 | reports/FILE...]';
   if (!cmd || cmd==='--help') return console.log(usage);
-  need(arg && ['prepare','renew','check','build','show','audit','compare','verify-inputs'].includes(cmd),usage);
+  need(arg && ['prepare','renew','check','build','show','audit','compare','verify-inputs',
+    'history','review-key','finalize','explain'].includes(cmd),usage);
   const root=fs.realpathSync(git('rev-parse','--show-toplevel'));
   const name=path.basename(arg);
   const state=inside(root,'.sdd/'+name,true);
@@ -417,6 +565,8 @@ function main([cmd,arg,...args]) {
     console.log('Обязательств: '+basis.items.length+' · '+hash(serial(basis)));
     return;
   }
+  if (['history','review-key','finalize','explain'].includes(cmd))
+    return reviewCommand(cmd,root,state,current(root,state),args);
   const query=cmd==='show' ? args.shift() : null;
   need(cmd!=='show' || query,usage);
   const basis=current(root,state);

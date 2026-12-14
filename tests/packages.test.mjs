@@ -109,6 +109,23 @@ test('Каждый общий материал достижим из точки 
   for (const file of shared) assert.ok(reachable.has(file), `Общий материал недоступен: ${file}`);
 });
 
+test('Примеры показывают успешный путь до приёмки без дублирования', async () => {
+  for (const [file, tag] of [
+    ['shared/assets/examples/short-spec.md', '@case-cancel'],
+    ['skills/sdd-spec/assets/examples/small-spec.md', '@case-save-label'],
+  ]) {
+    const spec = await readFile(path.join(root, file), 'utf8');
+    const [intro, acceptance] = spec.split('## Как это работает')[1].split('## Как проверим');
+    assert.match(intro, /```gherkin[\s\S]*Scenario:[\s\S]*Given [\s\S]*When [\s\S]*Then /);
+    assert.ok(intro.includes(tag));
+    assert.equal(spec.split(tag).length, 2);
+    assert.doesNotMatch(intro, /@case-mixed|Scenario Outline:|Examples:/);
+    const heading = intro.match(/^### (.+)$/m)[1].toLowerCase().replaceAll(' ', '-');
+    assert.ok(acceptance.includes('(#' + heading + ')'));
+    if (tag === '@case-cancel') assert.match(acceptance, /@case-mixed/);
+  }
+});
+
 test('Версии и корни скиллов в манифестах согласованы', async () => {
   const readJson = async file => JSON.parse(await readFile(path.join(root, file), 'utf8'));
   const plugin = await readJson('plugin.json');

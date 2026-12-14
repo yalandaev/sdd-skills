@@ -22,6 +22,9 @@ if [ "$(cat "$state/sdd-mode")" = safe ] && { [ -e "$state/obligations.json" ] |
   # Проверяем и сами входы, в том числе игнорируемые Git локальные адаптеры.
   node "$script_dir/proof.mjs" verify-inputs "$state"
   [[ "${SDD_ENV:-}" =~ ^[a-zA-Z0-9._-]{0,80}$ ]] || fail 'SDD_ENV должен быть коротким именем профиля без секретов'
+  [[ "${SDD_SUITE:-}" =~ ^[a-zA-Z0-9._-]{0,80}$ ]] || fail 'SDD_SUITE должен быть коротким именем набора'
+  [[ "${SDD_PHASE:-check}" =~ ^(check|red|mutation|baseline|experiment)$ ]] || fail 'Недопустимый SDD_PHASE'
+  [[ "$label" != *$'\n'* && "$label" != *$'\r'* ]] || fail 'Метка должна занимать одну строку'
 fi
 require mktemp; require tee
 before=$(bash "$script_dir/snapshot.sh" "$root" "$state")
@@ -40,6 +43,7 @@ write_result() {
     printf 'label: %s\nstarted_utc: %s\ncwd: %s\n' "$label" "$started" "$caller_dir"
     if [ -n "$proof_basis" ]; then
       printf 'proof_basis: %s\nproof_env: %s\n' "$proof_basis" "${SDD_ENV:-unknown}"
+      printf 'proof_suite: %s\nproof_phase: %s\n' "${SDD_SUITE:-auto}" "${SDD_PHASE:-check}"
     fi
     printf 'exit_code: %s\nbefore_fingerprint: %s\nafter_fingerprint: %s\n' "$exit_code" "$before_fp" "$after_fp"
     printf 'capture_status: %s\n\nКоманда (экранированные argv):\n\n```bash\n' "$capture_status"

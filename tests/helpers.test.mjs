@@ -15,6 +15,8 @@ import test from 'node:test';
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const scriptsDir = path.join(projectRoot, 'skills', 'sdd-execute', 'scripts');
 const isWindows = process.platform === 'win32';
+// Git Bash can take much longer when several worktrees run the suites at once.
+const timeLimit = ms => ms * (process.env.SDD_SLOW_TESTS === '1' ? 3 : 1);
 const bash = isWindows ? 'C:/Program Files/Git/bin/bash.exe' : 'bash';
 const slug = 'feature-one';
 const planRelative = `docs/sdd/${slug}/plan.md`;
@@ -48,7 +50,7 @@ function execute(fixture, argv, cwd = fixture.repo) {
     cwd,
     env: fixture.env,
     encoding: 'utf8',
-    timeout: 30_000,
+    timeout: timeLimit(30_000),
     maxBuffer: 8 * 1024 * 1024,
     windowsHide: true,
   });
@@ -111,7 +113,7 @@ async function withRepository(run) {
 }
 
 function contractTest(name, requiredScripts, run) {
-  test(name, { timeout: name.startsWith('safe:') ? 180_000 : 90_000 }, async () => {
+  test(name, { timeout: timeLimit(name.startsWith('safe:') ? 180_000 : 90_000) }, async () => {
     // Missing commands must fail even tests expecting nonzero exit; otherwise
     // command-not-found would incorrectly look like successful validation.
     for (const script of requiredScripts) {
@@ -1059,7 +1061,7 @@ contractTest('modes: strict keeps prior contract until verified, catches stale a
 const proofTool = path.join(scriptsDir, 'proof.mjs');
 function proof(fixture, ...args) {
   const r = spawnSync(process.execPath, [proofTool, ...args], {
-    cwd: fixture.repo, env: fixture.env, encoding: 'utf8', windowsHide: true, timeout: 60_000
+    cwd: fixture.repo, env: fixture.env, encoding: 'utf8', windowsHide: true, timeout: timeLimit(60_000)
   });
   assert.ifError(r.error);
   return r;
@@ -1204,11 +1206,12 @@ contractTest('safe: skipped checks cannot be omitted or replaced by an unrelated
     expectFailure(await check([cancel,{...cancel,test:'ApiCancel'},{...read,test:'Read'}]),1,/пропуск/);
   });
 
-test('safe: 17 named variants, 24 links, 6 rules, no task inferred from an unrelated mention', async () => {
+test('safe: 18 named variants, 26 links, 6 rules, no task inferred from an unrelated mention', async () => {
   const { obligations } = await import('../skills/sdd-execute/scripts/obligations.mjs');
   const spec = await readFile(sampleSpec,'utf8');
   const plan = `### T-001 — Пакетная отмена
-@case-mixed @expect(outcomes=ordered,cancelled=N-10,others=unchanged)
+@case-cancel @expect(outcomes=ordered,cancelled=2)
+@case-mixed @expect(outcomes=ordered,cancelled=N-10,sent=N-20,scheduled=N-30)
 @case-size-ok @expect(replies={различных},cancelled={различных})
 @case-size-reject @expect(result=rejected,changes=0)
 @case-access @expect(result=rejected,changes=0)
@@ -1220,8 +1223,10 @@ test('safe: 17 named variants, 24 links, 6 rules, no task inferred from an unrel
 @case-race[действие=отмена] @expect(calls=0)
 @case-race[действие=отправка] @expect(calls=1)`;
   const {items} = obligations(spec,plan);
-  assert.equal(items.length,17);
-  assert.equal(items.flatMap(i=>i.rules).length,24);
+  assert.equal(items.length,18);
+  assert.equal(items.flatMap(i=>i.rules).length,26);
+  assert.equal(items.filter(i=>i.id==='case-cancel').length,1);
+  assert.throws(()=>obligations(spec,plan.split('\n').filter(l=>!l.includes('@case-cancel')).join('\n')), /case-cancel/);
   assert.equal(new Set(items.flatMap(i=>i.rules)).size,6);
   assert.ok(items.some(i=>i.id==='case-race[действие=отмена]'));
   assert.throws(()=>obligations(spec,plan.split('\n').filter(l=>!l.includes('@case-race')).join('\n')), /case-race/);
@@ -1459,3 +1464,63 @@ contractTest('safe: audit reads both rounds of a real review and rejects edited 
     await appendFile(path.join(second.directory,'fix.patch'),'# changed\n');
     expectFailure(audit(second),2,/целостность/);
   });
+
+test('safe: task context, repeat after failure, independent final verdict and a stale approval',
+  {timeout:timeLimit(300_000)},()=>withRepository(async fixture=>{
+    const {state}=fixture;
+    delete fixture.env.NODE_TEST_CONTEXT;
+    fixture.env.SDD_ENV='local-v1';
+    await write(fixture,'docs/sdd/'+slug+'/spec.md',compoundSpec);
+    await write(fixture,planRelative,compoundPlan);
+    await startReview(fixture);
+    const cli=(cmd,...args)=>proof(fixture,cmd,state,...args);
+    assertSuccess(cli('prepare'));
+    await write(fixture,'cancel.test.cjs',[
+      'const {test}=require("node:test");const assert=require("node:assert/strict");',
+      'test("cancel",()=>{const calls=[];const reply=require("./cancel.cjs").cancel(()=>calls.push("sent"));',
+      'console.log("SDD-OBS "+JSON.stringify({case:"case-cancel",test:"cancel",reply,providerCalls:calls.length}));',
+      'assert.equal(calls.length,0);assert.equal(reply,"отменено")});'
+    ].join('\n'));
+    const capture=async (label,exit)=>{
+      const step=helper(fixture,'capture-check.sh',[bashPath(state),label,'--','node','--test','--test-reporter=tap','cancel.test.cjs']);
+      assert.equal(step.status,exit,step.stderr+step.stdout);
+      return (await readdir(path.join(state,'checks'))).find(p=>p.startsWith(label+'.'));
+    };
+    await write(fixture,'cancel.cjs','exports.cancel = send => { send(); return "отменено" };');
+    const failed=await capture('failed',1);
+    await write(fixture,'cancel.cjs','exports.cancel = send => "отменено";');
+    const run=await capture('passed',0);
+    expectFailure(cli('history'),1,/падение.*cancel/);
+    await buildReview(fixture);
+    const rel='reports/final.md';
+    const links=facts([{case:'case-cancel',code:'cancel.cjs#cancel',run,test:'cancel'}]);
+    await writeFile(path.join(state,rel),links);
+    const review=(role,key,extra={})=>writeFile(path.join(state,'reports','review-'+role+'-'+(extra.round||1)+'.md'),
+      '```sdd-review\n'+JSON.stringify({role,round:1,key,verdict:'pass',summary:'Проверена отмена',findings:[],...extra})+'\n```\n');
+    const keyOf=arg=>{
+      const result=cli('review-key',arg);
+      assertSuccess(result);
+      return result.stdout.trim();
+    };
+    await review('T-001',keyOf('T-001'));
+    const key=keyOf(rel);
+    expectFailure(cli('finalize',rel),1,/behavior · нет заключения/);
+    await review('behavior',key,{verdict:'changes',findings:[{id:'R-001',severity:'major',where:'cancel.cjs#cancel',
+      case:'case-cancel',problem:'Возможен вызов провайдера'}]});
+    await review('integration',key);
+    await review('tests',key);
+    const blocked=cli('finalize',rel);
+    expectFailure(blocked,1,/требуются исправления/);
+    assert.ok(blocked.stdout.includes(failed));
+    const context=cli('explain','R-001');
+    assertSuccess(context);
+    for (const ref of [run,failed,'cancel.cjs#cancel','review.diff','QA-01','providerCalls'])
+      assert.ok(context.stdout.includes(ref),context.stdout);
+    await review('behavior',key,{round:2,resolved:[{id:'R-001',status:'rejected',reason:'Вызов был только в исходной версии'}]});
+    await review('tests',key,{round:2,analysis:[{run:failed,recheck:run,reason:'Убран вызов после отмены'}]});
+    assertSuccess(cli('finalize',rel));
+    await appendFile(path.join(state,rel),'\nНовые сведения\n');
+    expectFailure(cli('finalize',rel),1,/устарело заключение/);
+    await appendFile(path.join(state,'checks',failed,'output.log'),'ok 2 - fake');
+    expectFailure(cli('finalize',rel),2,/Повреждено свидетельство/);
+  }));
