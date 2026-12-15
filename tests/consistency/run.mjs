@@ -1,5 +1,5 @@
 import {execFileSync} from 'node:child_process'
-import {readFileSync, writeFileSync, mkdirSync, mkdtempSync} from 'node:fs'
+import {readFileSync, writeFileSync, mkdirSync, mkdtempSync, existsSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createRow, accumulate} from '../../shared/telemetry/metrics.mjs'
@@ -8,18 +8,32 @@ const read = p => readFileSync(p,'utf8')
 const dir = 'tests/consistency/'
 const cases = JSON.parse(read(dir+'cases.json'))
 const cwd = mkdtempSync(join(tmpdir(),'sdd-bench-'))
-const out = '.tmp/consistency/'
+const paired = process.argv[2]==='--paired'
+const out = paired ? '.tmp/consistency/paired/' : '.tmp/consistency/'
 mkdirSync(out,{recursive:true})
 const model = process.env.BENCH_MODEL || 'gpt-6-sol'
 const files = ['skills/sdd-spec/SKILL.md','skills/sdd-spec/references/interview.md',
   'shared/references/document-checks.md','shared/references/domain-temporal.md']
 const baseline = f => execFileSync('git',['show','ee094f3:'+f],{encoding:'utf8'})
 const task = 'Проведи внутреннюю проверку перед завершением интервью по приведённым инструкциям. Только синтетические независимые задачи, все факты ниже. Не используй инструменты, не читай файлы. Укажи только существенные пробелы в заданных границах. Для каждого ID одна строка: ID и OK либо конкретная ситуация и краткий вопрос владельцу. Без вступления.\n'
-for(const id of process.argv.slice(2)){
-  if(!/^[ABC][123]$/.test(id)) throw Error(id)
-  const offset = (Number(id[1])-1)*3
+const schedule = paired ? Array.from({length:10},(_,i)=>
+  (i%2 ? ['B2','B'] : ['B','B2']).map(v=>v+'-'+(i+1))).flat() : process.argv.slice(2)
+function frozen(file){
+  return execFileSync('git',['show','021cb7d:'+file],{encoding:'utf8'}).replaceAll('\r\n','\n')
+}
+for(const id of schedule){
+  if(paired && existsSync(out+id+'.json')) continue
+  if(!paired && !/^[ABC][123]$/.test(id)) throw Error(id)
+  const round = Number(paired?id.split('-')[1]:id[1])
+  const offset = ((round-1)*3)%cases.length
   const batch = [...cases.slice(offset),...cases.slice(0,offset)].map(([k,s])=>k+' '+s).join('\n')
-  const prompt = files.map(id[0]==='A'?baseline:read).join('\n')+'\n'+task+batch
+  let instructions = files.map(paired?frozen:id[0]==='A'?baseline:read).join('\n')
+  if(id.startsWith('B2-')){
+    const marker = '## Что запускает действие'
+    if(instructions.split(marker).length!==2) throw Error(marker)
+    instructions = instructions.replace(marker,read(dir+'paired/b2.md').trim()+'\n\n'+marker)
+  }
+  const prompt = instructions+'\n'+task+batch
   const start = Date.now()
   const row = createRow({session:id,client:'codex'},{role:'spec'},{id,start,model},[])
   function ask(input){
@@ -44,7 +58,7 @@ for(const id of process.argv.slice(2)){
   const {input_tokens,output_tokens,cached_input_tokens,duration_ms,requests} = row
   const result = {id,model,input_tokens,output_tokens,cached_input_tokens,duration_ms,requests,answer,extra}
   writeFileSync(out+id+'.json',JSON.stringify(result,null,2))
-  console.log(id,duration_ms,input_tokens,output_tokens,answer)
+  console.log(id,duration_ms,input_tokens,output_tokens,paired?'':answer)
 }
 
 function solve(ask,prompt){
