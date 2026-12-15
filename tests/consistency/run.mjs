@@ -3,6 +3,7 @@ import {readFileSync, writeFileSync, mkdirSync, mkdtempSync, existsSync} from 'n
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createRow, accumulate} from '../../shared/telemetry/metrics.mjs'
+import {spec} from './scale.mjs'
 
 const read = p => readFileSync(p,'utf8')
 const dir = 'tests/consistency/'
@@ -16,24 +17,28 @@ const files = ['skills/sdd-spec/SKILL.md','skills/sdd-spec/references/interview.
   'shared/references/document-checks.md','shared/references/domain-temporal.md']
 const baseline = f => execFileSync('git',['show','ee094f3:'+f],{encoding:'utf8'})
 const task = 'Проведи внутреннюю проверку перед завершением интервью по приведённым инструкциям. Только синтетические независимые задачи, все факты ниже. Не используй инструменты, не читай файлы. Укажи только существенные пробелы в заданных границах. Для каждого ID одна строка: ID и OK либо конкретная ситуация и краткий вопрос владельцу. Без вступления.\n'
-const schedule = paired ? Array.from({length:10},(_,i)=>
+const scale = process.argv[2]==='--scale'
+const schedule = scale ? ['N20','N50','N100','N200'] : paired ? Array.from({length:10},(_,i)=>
   (i%2 ? ['B2','B'] : ['B','B2']).map(v=>v+'-'+(i+1))).flat() : process.argv.slice(2)
 function frozen(file){
   return execFileSync('git',['show','021cb7d:'+file],{encoding:'utf8'}).replaceAll('\r\n','\n')
 }
+const specs = scale && schedule.map(id=>spec(Number(id.slice(1)),cases))
 for(const id of schedule){
-  if(paired && existsSync(out+id+'.json')) continue
-  if(!paired && !/^[ABC][123]$/.test(id)) throw Error(id)
+  if((paired||scale) && existsSync(out+id+'.json')) continue
+  if(!paired && !scale && !/^[ABC][123]$/.test(id)) throw Error(id)
   const round = Number(paired?id.split('-')[1]:id[1])
   const offset = ((round-1)*3)%cases.length
   const batch = [...cases.slice(offset),...cases.slice(0,offset)].map(([k,s])=>k+' '+s).join('\n')
-  let instructions = files.map(paired?frozen:id[0]==='A'?baseline:read).join('\n')
+  let instructions = files.map(paired||scale?frozen:id[0]==='A'?baseline:read).join('\n')
   if(id.startsWith('B2-')){
     const marker = '## Что запускает действие'
     if(instructions.split(marker).length!==2) throw Error(marker)
     instructions = instructions.replace(marker,read(dir+'paired/b2.md').trim()+'\n\n'+marker)
   }
-  const prompt = instructions+'\n'+task+batch
+  const prompt = instructions+'\n'+(scale ?
+    'Проведи внутреннюю проверку требований перед завершением интервью. Все факты ниже, инструменты не используй. Перечисли только существенные логические дефекты в заданных границах. Для каждого дай FT, конкретный пример и короткий вопрос владельцу. Если дефектов нет, ответь OK.\n'+specs[schedule.indexOf(id)] :
+    task+batch)
   const start = Date.now()
   const row = createRow({session:id,client:'codex'},{role:'spec'},{id,start,model},[])
   function ask(input){
@@ -57,6 +62,7 @@ for(const id of schedule){
   const answer = ask(prompt+extra)
   const {input_tokens,output_tokens,cached_input_tokens,duration_ms,requests} = row
   const result = {id,model,input_tokens,output_tokens,cached_input_tokens,duration_ms,requests,answer,extra}
+  if(scale) result.context_peak=row.context_peak
   writeFileSync(out+id+'.json',JSON.stringify(result,null,2))
   console.log(id,duration_ms,input_tokens,output_tokens,paired?'':answer)
 }
