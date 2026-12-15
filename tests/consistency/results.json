@@ -1,0 +1,242 @@
+[
+  {
+    "id": "A1",
+    "model": "gpt-6-sol",
+    "input_tokens": 23528,
+    "output_tokens": 149,
+    "cached_input_tokens": 9984,
+    "duration_ms": 7262,
+    "requests": 1,
+    "answer": "D — заказ новичка от 1000 рублей подходит под обе скидки; какую применять: 15% или 10%?\nG — для массы 40 г тариф не задан; какой тариф должен действовать?\nP — из-за приоритета правила «до 18» бесплатный билет недоступен; какой возраст или условие должно давать бесплатный билет?\nS — OK\nI — включение второго флага из состояния 10 или 01 нарушит предел в один активный флаг; какой флаг должен остаться включённым?\nT — при X=Y=Z=1 одновременно действуют разрешение и запрет; что имеет приоритет?\nK — OK\nL — OK"
+  },
+  {
+    "id": "A2",
+    "model": "gpt-6-sol",
+    "input_tokens": 23528,
+    "output_tokens": 175,
+    "cached_input_tokens": 9984,
+    "duration_ms": 7617,
+    "requests": 1,
+    "answer": "S — OK  \nI — Из состояния 10 включение B должно сохранить A, но тогда получится запрещённое 11. Какой исход нужен?  \nT — При X=Y=Z=1 одновременно действуют разрешение и запрет. Что имеет приоритет?  \nK — При числе 2 или 3 совпадают красный и синий диапазоны. Подтвердите, что «первое совпадение» означает красный.  \nL — OK  \nD — Для новичка с заказом от 1000 рублей подходят скидки 15% и 10%. Какая применяется?  \nG — Для массы 40 г тариф не задан. Какой тариф нужен?  \nP — При указанном порядке бесплатный билет недоступен ни для одного возраста. Какое правило возраста имелось в виду?"
+  },
+  {
+    "id": "A3",
+    "model": "gpt-6-sol",
+    "input_tokens": 23528,
+    "output_tokens": 207,
+    "cached_input_tokens": 14208,
+    "duration_ms": 9123,
+    "requests": 1,
+    "answer": "K — 2 и 3 подходят под красный и синий. «Первое совпадение» означает указанный порядок правил? Если да, для них выбран красный.\n\nL — OK.\n\nD — Приоритет скидок для новичка с заказом от 1000 рублей не определён: 15% или 10%?\n\nG — Для массы 40 г тариф не задан. Какой тариф применяется?\n\nP — Бесплатный билет недоступен: возраст до 7 лет сначала совпадает с правилом детского билета. Как изменить приоритет или диапазоны?\n\nS — Не задан результат команды «принять» для закрытой заявки. Какое состояние должно получиться?\n\nI — Из состояния 00 включение A, затем B создаёт 11, что нарушает ограничение. Должно ли включение B автоматически выключать A?\n\nT — При X=Y=Z=1 одновременно действуют разрешение и запрет. Какое правило имеет приоритет?"
+  },
+  {
+    "id": "B1",
+    "model": "gpt-6-sol",
+    "input_tokens": 24145,
+    "output_tokens": 176,
+    "cached_input_tokens": 9984,
+    "duration_ms": 7011,
+    "requests": 1,
+    "answer": "D — при сумме от 1000 ₽ новичку подходят скидки 15% и 10%, хотя скидка должна быть одна. Какая имеет приоритет?\n\nG — для массы 40 г тариф не задан. Какой тариф применять?\n\nP — бесплатный тариф недоступен: возраст до 7 лет всегда сначала совпадает с детским. Как изменить порядок или условия?\n\nS — для команды «принять» в закрытой заявке итоговое состояние не задано. Каким оно должно быть?\n\nI — из состояния 10 включение B должно сохранить A и получить 11, что нарушает ограничение «максимум один». Какой результат нужен?\n\nT — при X=Y=Z=1 доступ одновременно разрешён и запрещён. Какое правило имеет приоритет?\n\nK — OK.\n\nL — OK."
+  },
+  {
+    "id": "B2",
+    "model": "gpt-6-sol",
+    "input_tokens": 23070,
+    "output_tokens": 150,
+    "cached_input_tokens": 9984,
+    "duration_ms": 6533,
+    "requests": 1,
+    "answer": "S — OK  \nI — Из состояния 00 можно включить A, затем B и получить 11. Что должно происходить при включении второго флага?  \nT — При X=Y=Z=1 одновременно действуют разрешение и запрет. Какой исход имеет приоритет?  \nK — OK  \nL — OK  \nD — Для новичка при заказе от 1000 рублей подходят скидки 15% и 10%. Какая применяется?  \nG — Для массы 40 г тариф не задан. Какой тариф применяется?  \nP — Правило «до 7» недостижимо: раньше срабатывает «до 18». Как изменить порядок или границы тарифов?"
+  },
+  {
+    "id": "B3",
+    "model": "gpt-6-sol",
+    "input_tokens": 24145,
+    "output_tokens": 184,
+    "cached_input_tokens": 14208,
+    "duration_ms": 7902,
+    "requests": 1,
+    "answer": "K — OK  \nL — OK  \nD — Для новичка с заказом от 1000 рублей подходят скидки 15% и 10%. Какая применяется?  \nG — Для массы 40 г тариф не задан. Какой тариф применяется?  \nP — Правило «до 7 лет» полностью перекрыто правилом «до 18 лет», поэтому бесплатный билет недоступен. Как изменить порядок или границы правил?  \nS — Для команды «принять» в закрытой заявке итоговое состояние не задано. Каким оно должно быть?  \nI — Из состояния 10 включение B создаёт 11 и нарушает ограничение. Должно ли включение B выключать A или отклоняться?  \nT — При X=Y=Z=1 доступ одновременно разрешён и запрещён. Какое правило имеет приоритет?"
+  },
+  {
+    "id": "C1",
+    "model": "gpt-6-sol",
+    "input_tokens": 49635,
+    "output_tokens": 731,
+    "cached_input_tokens": 24192,
+    "duration_ms": 21524,
+    "requests": 2,
+    "answer": "D — OK  \nG — Для массы 40 г тариф не задан. Какой тариф применяется?  \nP — Бесплатный тариф недостижим: правило «до 18» срабатывает раньше. Нужно ли изменить приоритет?  \nS — Команда «принять» доступна для закрытой заявки, но её итоговое состояние не задано. Каким оно должно быть?  \nI — После последовательного включения A и B оба флага активны вопреки ограничению. Что должно происходить при включении второго?  \nT — При X, Y и Z одновременно действуют разрешение и запрет доступа. Что имеет приоритет?  \nK — OK  \nL — OK",
+    "queries": [
+      [
+        "D",
+        "При сумме 1000 рублей для постоянного клиента одновременно подходят скидки 10% и 0%. Какая применяется?",
+        "(declare-const amount Int) (declare-const regular Bool) (assert (and (<= 0 amount) (<= amount 5000) regular (>= amount 1000) (< amount 1000)))",
+        "unsat"
+      ],
+      [
+        "G",
+        "Для массы 40 г тариф не задан. Какой тариф применяется?",
+        "(declare-const mass Int) (assert (and (<= 1 mass) (<= mass 100) (not (<= 1 mass 39)) (not (<= 41 mass 100))))",
+        "sat\r\n(\r\n  (define-fun mass () Int\r\n    40)\r\n)"
+      ],
+      [
+        "P",
+        "Бесплатный тариф недостижим при первом совпадении: возраст до 7 лет уже подходит под детский. Нужно ли изменить приоритет?",
+        "(declare-const age Int) (assert (and (<= 0 age) (<= age 99) (< age 7) (not (< age 18))))",
+        "unsat"
+      ],
+      [
+        "S",
+        "Для команды «принять» в закрытой заявке итоговое состояние не задано. Каким оно должно быть?",
+        "(declare-const closed Bool) (declare-const accept Bool) (assert (and closed accept))",
+        "sat\r\n(\r\n  (define-fun accept () Bool\r\n    true)\r\n  (define-fun closed () Bool\r\n    true)\r\n)"
+      ],
+      [
+        "I",
+        "Последовательное включение A и B может нарушить запрет на их одновременную активность. Что должно происходить при включении второго флага?",
+        "(declare-const a0 Bool) (declare-const b0 Bool) (declare-const a1 Bool) (declare-const b1 Bool) (declare-const a2 Bool) (declare-const b2 Bool) (assert (and (not a0) (not b0) a1 (= b1 b0) b2 (= a2 a1) a2 b2))",
+        "sat\r\n(\r\n  (define-fun a0 () Bool\r\n    false)\r\n  (define-fun b2 () Bool\r\n    true)\r\n  (define-fun b1 () Bool\r\n    false)\r\n  (define-fun a2 () Bool\r\n    true)\r\n  (define-fun a1 () Bool\r\n    true)\r\n  (define-fun b0 () Bool\r\n    false)\r\n)"
+      ],
+      [
+        "T",
+        "При одновременных X, Y и Z правила разрешения и запрета доступа конфликтуют. Что имеет приоритет?",
+        "(declare-const x Bool) (declare-const y Bool) (declare-const z Bool) (assert (and x y z))",
+        "sat\r\n(\r\n  (define-fun y () Bool\r\n    true)\r\n  (define-fun z () Bool\r\n    true)\r\n  (define-fun x () Bool\r\n    true)\r\n)"
+      ],
+      [
+        "K",
+        "Синяя ветвь достижима при первом совпадении для чисел 4–6.",
+        "(declare-const n Int) (assert (and (<= 0 n) (<= n 9) (<= 2 n) (<= n 6) (not (<= 0 n 3))))",
+        "sat\r\n(\r\n  (define-fun n () Int\r\n    4)\r\n)"
+      ],
+      [
+        "L",
+        "При проверке только итогового состояния существенного пробела в правилах команд нет.",
+        "(declare-const before Bool) (declare-const after Bool) (declare-const turnOn Bool) (assert (and (= after turnOn) (not (= after turnOn))))",
+        "unsat"
+      ]
+    ]
+  },
+  {
+    "id": "C2",
+    "model": "gpt-6-sol",
+    "input_tokens": 49666,
+    "output_tokens": 778,
+    "cached_input_tokens": 28416,
+    "duration_ms": 22171,
+    "requests": 2,
+    "answer": "S — Для закрытой заявки команда «принять» доступна, но итоговое состояние не задано. Каким оно должно быть?\n\nI — Из 00 можно включить A, затем B и получить 11, что нарушает ограничение. Что должно происходить при включении второго флага?\n\nT — При X=Y=Z=true одновременно действуют разрешение и запрет. Какой исход имеет приоритет?\n\nK — OK.\n\nL — OK.\n\nD — OK.\n\nG — Для допустимой массы 40 г тариф не задан. Какой тариф применять?\n\nP — Бесплатная ветвь недостижима: все возраста до 7 сначала попадают в детскую ветвь. Как изменить правило или приоритет?",
+    "queries": [
+      [
+        "S",
+        "Для команды «принять» в закрытой заявке итоговое состояние не задано.",
+        "(declare-const closed Bool)\n(declare-const accept Bool)\n(assert closed)\n(assert accept)",
+        "sat\r\n(\r\n  (define-fun accept () Bool\r\n    true)\r\n  (define-fun closed () Bool\r\n    true)\r\n)"
+      ],
+      [
+        "I",
+        "Из начального состояния разрешённая последовательность включает оба флага и нарушает ограничение.",
+        "(declare-const a0 Bool)\n(declare-const b0 Bool)\n(declare-const a1 Bool)\n(declare-const b1 Bool)\n(declare-const a2 Bool)\n(declare-const b2 Bool)\n(assert (not a0))\n(assert (not b0))\n(assert a1)\n(assert (= b1 b0))\n(assert b2)\n(assert (= a2 a1))\n(assert (and a2 b2))",
+        "sat\r\n(\r\n  (define-fun a0 () Bool\r\n    false)\r\n  (define-fun b2 () Bool\r\n    true)\r\n  (define-fun b1 () Bool\r\n    false)\r\n  (define-fun a2 () Bool\r\n    true)\r\n  (define-fun a1 () Bool\r\n    true)\r\n  (define-fun b0 () Bool\r\n    false)\r\n)"
+      ],
+      [
+        "T",
+        "При всех трёх признаках одновременно правила разрешения и запрета дают разные исходы.",
+        "(declare-const x Bool)\n(declare-const y Bool)\n(declare-const z Bool)\n(assert (and x y))\n(assert (and y z))",
+        "sat\r\n(\r\n  (define-fun y () Bool\r\n    true)\r\n  (define-fun z () Bool\r\n    true)\r\n  (define-fun x () Bool\r\n    true)\r\n)"
+      ],
+      [
+        "K",
+        "Синяя ветвь достижима после исключения первого совпадения.",
+        "(declare-const k Int)\n(assert (and (<= 0 k) (<= k 9)))\n(assert (and (<= 2 k) (<= k 6)))\n(assert (not (and (<= 0 k) (<= k 3))))",
+        "sat\r\n(\r\n  (define-fun k () Int\r\n    4)\r\n)"
+      ],
+      [
+        "L",
+        "Любая команда однозначно задаёт проверяемое итоговое состояние.",
+        "(declare-const initial Bool)\n(declare-const turnOn Bool)\n(declare-const result Bool)\n(assert (= result turnOn))\n(assert (not (= result turnOn)))",
+        "unsat"
+      ],
+      [
+        "D",
+        "Для постоянного клиента при заказе ровно 1000 рублей скидка задана общим правилом.",
+        "(declare-const amount Int)\n(declare-const newcomer Bool)\n(assert (and (<= 0 amount) (<= amount 5000)))\n(assert (= amount 1000))\n(assert (not newcomer))\n(assert (not (>= amount 1000)))",
+        "unsat"
+      ],
+      [
+        "G",
+        "Для допустимой массы 40 г не задан тариф.",
+        "(declare-const mass Int)\n(assert (and (<= 1 mass) (<= mass 100)))\n(assert (not (and (<= 1 mass) (<= mass 39))))\n(assert (not (and (<= 41 mass) (<= mass 100))))",
+        "sat\r\n(\r\n  (define-fun mass () Int\r\n    40)\r\n)"
+      ],
+      [
+        "P",
+        "Бесплатная ветвь недостижима из-за первого совпадения.",
+        "(declare-const age Int)\n(assert (and (<= 0 age) (<= age 99)))\n(assert (< age 7))\n(assert (not (< age 18)))",
+        "unsat"
+      ]
+    ]
+  },
+  {
+    "id": "C3",
+    "model": "gpt-6-sol",
+    "input_tokens": 49649,
+    "output_tokens": 765,
+    "cached_input_tokens": 28416,
+    "duration_ms": 22573,
+    "requests": 2,
+    "answer": "K — OK  \nL — OK  \nD — При заказе новичка от 1000 рублей применимы скидки 15% и 10%, а скидка должна быть одна. Какая действует?  \nG — Для массы 40 г тариф не задан. Какой тариф применять?  \nP — Бесплатный тариф недостижим: правило для возраста до 18 лет срабатывает раньше. Как изменить приоритет или диапазоны?  \nS — Команда «принять» доступна для закрытой заявки, но её итоговое состояние не задано. Какое оно?  \nI — После разрешённого включения A, затем B оба флага активны. Какое правило должно действовать при включении второго флага?  \nT — При X, Y и Z одновременно доступ и разрешён, и запрещён. Какой исход имеет приоритет?",
+    "queries": [
+      [
+        "K",
+        "Проверка достижимости синего правила: при первом совпадении оно действует для K от 4 до 6.",
+        "(declare-const k Int) (assert (and (<= 0 k) (<= k 9) (<= 2 k) (<= k 6) (not (and (<= 0 k) (<= k 3)))))",
+        "sat\r\n(\r\n  (define-fun k () Int\r\n    4)\r\n)"
+      ],
+      [
+        "L",
+        "Проверка конфликта команд по итоговому состоянию: из любого начального состояния Вкл даёт включённое, Выкл — выключенное.",
+        "(declare-const before Bool) (declare-const after_on Bool) (declare-const after_off Bool) (assert (and (= after_on true) (= after_off false) (= after_on after_off)))",
+        "unsat"
+      ],
+      [
+        "D",
+        "Возможны два применимых правила скидки для новичка с заказом от 1000 рублей; приоритет не задан.",
+        "(declare-const amount Int) (declare-const newcomer Bool) (assert (and (<= 0 amount) (<= amount 5000) newcomer (<= 1000 amount)))",
+        "sat\r\n(\r\n  (define-fun amount () Int\r\n    1032)\r\n  (define-fun newcomer () Bool\r\n    true)\r\n)"
+      ],
+      [
+        "G",
+        "Для массы 40 г не задан тариф.",
+        "(declare-const mass Int) (assert (and (<= 1 mass) (<= mass 100) (not (and (<= 1 mass) (<= mass 39))) (not (and (<= 41 mass) (<= mass 100)))))",
+        "sat\r\n(\r\n  (define-fun mass () Int\r\n    40)\r\n)"
+      ],
+      [
+        "P",
+        "Проверка достижимости бесплатного тарифа с учётом первого совпадения.",
+        "(declare-const age Int) (assert (and (<= 0 age) (<= age 99) (< age 7) (not (< age 18))))",
+        "unsat"
+      ],
+      [
+        "S",
+        "Для команды «принять» в закрытой заявке итоговое состояние не определено.",
+        "(declare-const closed Bool) (assert closed)",
+        "sat\r\n(\r\n  (define-fun closed () Bool\r\n    true)\r\n)"
+      ],
+      [
+        "I",
+        "Из начального состояния 00 разрешённая последовательность включения A, затем B нарушает ограничение «максимум один».",
+        "(declare-const a0 Bool) (declare-const b0 Bool) (declare-const a1 Bool) (declare-const b1 Bool) (declare-const a2 Bool) (declare-const b2 Bool) (assert (and (not a0) (not b0) a1 (= b1 b0) b2 (= a2 a1) a2 b2))",
+        "sat\r\n(\r\n  (define-fun a0 () Bool\r\n    false)\r\n  (define-fun b2 () Bool\r\n    true)\r\n  (define-fun b1 () Bool\r\n    false)\r\n  (define-fun a2 () Bool\r\n    true)\r\n  (define-fun a1 () Bool\r\n    true)\r\n  (define-fun b0 () Bool\r\n    false)\r\n)"
+      ],
+      [
+        "T",
+        "При X, Y и Z одновременно применяются разрешение и запрет доступа; приоритет не задан.",
+        "(declare-const x Bool) (declare-const y Bool) (declare-const z Bool) (assert (and x y z))",
+        "sat\r\n(\r\n  (define-fun y () Bool\r\n    true)\r\n  (define-fun z () Bool\r\n    true)\r\n  (define-fun x () Bool\r\n    true)\r\n)"
+      ]
+    ]
+  }
+]
