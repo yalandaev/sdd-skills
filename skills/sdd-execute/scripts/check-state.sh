@@ -8,6 +8,7 @@ if [ "${1:-}" = --help ]; then
   printf '%s\n' 'Использование: bash check-state.sh STATE [--task T-001] [--review REVIEW.DIFF] [--current] [--check RESULT.MD]... [--report REPORT.MD]...' \
     'Без --review проверки сравниваются с текущей копией; с --review — с выбранным пакетом.' \
     '--current дополнительно требует совпадения выбранного пакета с текущей копией.' \
+    '--diagnostic запускает полный fsck. С --task проверяется только выбранная задача.' \
     '--packages проверяет последние опубликованные пакеты задач для общей сверки.' \
     'Exit 0: технически согласованы только перечисленные основания; готовность оценивает ведущий.'
   exit 0
@@ -19,7 +20,6 @@ checks=() reports=()
 while [ "$#" -gt 0 ]; do
   option=$1; shift
   case "$option" in
-    --local) local_only=true ;;
     --diagnostic) diagnostic=true ;;
     --current) current=true ;;
     --packages) packages=true ;;
@@ -38,6 +38,7 @@ done
 [ -z "$task" ] || [[ "$task" =~ ^T-[0-9]+$ ]] || fail 'ожидается ID T-001'
 [ -z "$review" ] || [ -n "$task" ] || fail '--review требует --task'
 [ "$current" = false ] || [ -n "$review" ] || fail '--current требует --review'
+if [ -n "$task" ] && [ "$packages" = false ]; then local_only=true; fi
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
 export GIT_OPTIONAL_LOCKS=0
 root=$(repository)
@@ -52,7 +53,7 @@ initial_hash=$(cat "$state/plan-initial.hash")
 plan_changed=no
 [ "$initial_hash" = "$plan_hash" ] || plan_changed=yes
 store="$state/review-store.git"
-incomplete=0 baselines=0
+incomplete=0 baselines=0 full_checked=false
 store_git() {
   GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_COUNT=0 \
     git --git-dir="$store" --work-tree="$root" -c core.quotepath=false \
@@ -64,6 +65,7 @@ if [ -e "$store" ] || [ -L "$store" ]; then
   [ "$(cat "$store/store-version")" = 1 ] || fail 'неизвестный формат хранилища'
   # Проверяются также достижимые blob/subtree; наличие корневого tree недостаточно.
   if [ "$diagnostic" = true ] || { [ "$local_only" = false ] && [ -z "$task" ] && [ "$packages" = false ]; } || ! command -v node >/dev/null; then
+    full_checked=true
     store_git fsck --full --no-reflogs --no-dangling >/dev/null || fail 'повреждено хранилище снимков'
   fi
 fi
@@ -146,14 +148,14 @@ if [ -n "$review" ]; then
   fi
 fi
 if [ "${#roots[@]}" -gt 0 ]; then
-  if command -v node >/dev/null; then
+  if [ "$full_checked" = false ] && command -v node >/dev/null; then
     node "$script_dir/inspection.mjs" trees "$store" "${roots[@]}" || fail 'повреждено хранилище снимков'
   else
     for oid in "${roots[@]}"; do store_git cat-file -e "$oid^{tree}" || fail "нет дерева $oid"; done
   fi
 fi
 if [ -z "$review" ] || [ "$current" = true ]; then
-  current_snapshot=$(bash "$script_dir/snapshot.sh" "$root" "$state")
+  current_snapshot=$(bash "$script_dir/snapshot.sh" "$root")
   current_fp=$(printf '%s\n' "$current_snapshot" | awk '$1=="fingerprint:" {print $2}')
   current_head=$(printf '%s\n' "$current_snapshot" | awk '$1=="head:" {print $2}')
   if [ -n "$review" ]; then
@@ -186,7 +188,7 @@ for check in "${checks[@]}"; do
   done
 done
 if [ -n "${current_snapshot:-}" ]; then
-  [ "$current_snapshot" = "$(bash "$script_dir/snapshot.sh" "$root" "$state")" ] || fail 'рабочая копия изменилась во время проверки состояния'
+  [ "$current_snapshot" = "$(bash "$script_dir/snapshot.sh" "$root")" ] || fail 'рабочая копия изменилась во время проверки состояния'
 fi
 printf 'basis_root: %s\n' "$root"
 printf 'basis_head: %s\nbasis_fingerprint: %s\n' "$basis_head" "$basis_fp"

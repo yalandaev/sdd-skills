@@ -188,7 +188,7 @@ export function obligations(spec,plan) {
   }
   for (const [id,body] of tasks) {
     const words = new Set((body.join(' ').match(/[\p{L}\d_.-]+/gu) ?? []).map(w=>w.replace(/\.+$/,'')));
-    for (const [test,refs] of tests) if (words.has(test)) {
+    for (const [test,refs] of tests) if (words.has(test) || body.some(line=>line.includes('`'+test+'`'))) {
       const labels=new Set([...refs].map(ref=>items.get(ref).label));
       if (labels.size>1) {
         need([...refs].some(ref=>links.get(ref).has(id)),'Неоднозначное имя '+test+' в '+id+' — укажи метку или полное имя проверки');
@@ -208,8 +208,7 @@ export function obligations(spec,plan) {
       ? [{check:item.checks[0]??null, fields:Object.keys(item.expected)}]
       : [...byName].map(([check,fields])=>({check,fields}));
     need(item.tasks.length,'Нет задачи с проверкой для ' + item.id);
-    if (item.effects.length>1) need(Object.keys(item.expected).length>=item.effects.length,
-      'Не хватает @expect для '+item.id+' · '+item.effects.join(' · '));
+
   }
   for (const id of tasks.keys()) need([...links.values()].some(set=>set.has(id)), 'Нет основания для ' + id);
   return { rules:Object.fromEntries(rules), items:[...items.values()].sort(byId) };

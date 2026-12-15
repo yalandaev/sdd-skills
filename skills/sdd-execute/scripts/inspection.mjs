@@ -45,6 +45,17 @@ export function verifyTrees(store,roots) {
   }
   const input=[...types.keys()].join('\n')+'\n';
   const headers=git(['cat-file','--batch-check'],input).toString().trimEnd().split('\n');
+  // Не буферизуем весь проект в памяти. На крупном наборе Git сам читает содержимое.
+  let total=0,position=0;
+  for(const [id,type] of types){
+    const header=headers[position++];
+    if(!header?.startsWith(id+' '+type+' '))throw Error('Отсутствует объект '+id);
+    total+=Number(header.split(' ')[2])+header.length+2;
+  }
+  if(total>32*1024*1024){
+    git(['fsck','--full','--no-reflogs','--no-dangling']);
+    return;
+  }
   const bytes=git(['cat-file','--batch'],input);
   let offset=0,index=0;
   for(const [id,type] of types){

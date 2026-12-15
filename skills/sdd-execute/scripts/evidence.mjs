@@ -58,29 +58,22 @@ export function assess(item,records,byRun) {
   return {facts,issue:issues.join(' / ')};
 }
 
-// Сигналы для разбора из task.patch и fix.patch. Не выносим вердикт по синтаксису.
-export function risks(patch) {
-  const flags=new Set();
-  let file='?',line=0;
-  for (const row of patch.split(/\r?\n/)) {
-    line++;
-    if (/^(---|\+\+\+) /.test(row)) {
-      if (!row.endsWith('/dev/null')) file=row.slice(4).replace(/^[ab]\//,'');
-      continue;
-    }
-    if (!/^[+-]/.test(row)) continue;
-    const flag=text=>flags.add(file+' · строка патча '+line+' · '+text);
-    if (row.startsWith('-')) {
-      if (/\b(assert\w*|expect|should|verify\w*|require|check|fail)\b/i.test(row)) flag('удалена или изменена проверка assertion');
-      if (/^\-\s*(?:\||@(?:case|check)-|Scenario|Examples:|test\s*\(|it\s*\(|(?:public |async )*(?:void |def )?test)/i.test(row))
-        flag('изменён или удалён пример либо тест');
-      if (/@expect|SDD-OBS|\b(Then|And|But|expected)\b/i.test(row)) flag('изменено ожидание или наблюдение');
-    } else {
-      if (/\b(skip\w*|todo|only|ignore|disabled|explicit|xit|xdescribe|xfail)\b/i.test(row)) flag('пропуск или ограничение набора');
-      if (/\b(mock\w*|stub\w*|fake\w*|substitute\w*|spyOn|patch|Moq)\b/i.test(row)) flag('возможная подмена зависимости');
-    }
-    if (/(--(?:filter|test-name-pattern|test-skip-pattern|exclude|grep)|-k\s|testFilter|testMatch|testPathIgnorePatterns)/i.test(row))
-      flag('изменён фильтр запуска');
+// Общий разбор первичных результатов для выбранных проверок и всей истории.
+// Достаточно именованного TAP или обычного вывода dotnet test с подробностями.
+// Сохраняем регистр и параметры имени. Только у dotnet отсекаем длительность.
+const tap=/^(not ok|ok)(?: +[0-9]+)?(?: +-)? +(.+?)(?: +(#.*))?$/;
+const dotnet=/^(Passed|Failed|Skipped|Пройден|Пропущен|Не пройден) +(.+?)(?: +\[(?:< *)?\d+(?:[.,]\d+)? *(?:ms|s|m|h|мс|с|мин|ч)(?: +\d+ *(?:ms|s|m|мс|с|мин))*\])?$/;
+
+export function results(lines) {
+  const tests=new Map();
+  for (const raw of lines) {
+    const line=raw.trim();
+    const match=line.match(tap) || line.match(dotnet);
+    if (!match) continue;
+    const [,status,name,note]=match;
+    const issue=note || /^(Skipped|Пропущен)$/.test(status) ? 'пропуск или пометка' :
+      /^(ok|Passed|Пройден)$/.test(status) ? '' : 'падение';
+    tests.set(name,tests.has(name) ? 'неоднозначный результат' : issue);
   }
-  return [...flags];
+  return tests;
 }

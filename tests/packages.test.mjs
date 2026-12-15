@@ -171,3 +171,13 @@ test('Версии и корни скиллов в манифестах согл
   const marketplace = await readJson('marketplace.json');
   assert.equal(marketplace.plugins.find(entry => entry.name === plugin.name).version, plugin.version);
 });
+
+test('role entry points stay compact and refer to available helpers',async()=>{
+  for(const name of Object.keys(requiredReferences)){
+    const entry=await readFile(path.join(root,'skills',name,'SKILL.md'),'utf8');
+    assert.ok(entry.length<3500,name);
+  }
+  const scripts=await readdir(path.join(root,'skills/sdd-execute/scripts'));
+  for(const file of ['trace.mjs','capture-check.sh','review-package.sh'])assert.ok(scripts.includes(file));
+  for(const file of ['mode.sh','proof.mjs','requirements.sh'])assert.ok(!scripts.includes(file));
+});
