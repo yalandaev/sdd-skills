@@ -38,6 +38,7 @@ if [ -e "$state" ] || [ -L "$state" ]; then
     printf '2\n' > "$marker"
     mv -- "$marker" "$state/state-version"
   fi
+  recover_interrupted "$state"
   printf '%s\n' "$state"
   exit 0
 fi

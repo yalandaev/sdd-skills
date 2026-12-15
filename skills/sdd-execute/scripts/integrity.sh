@@ -6,6 +6,10 @@ regular_file() {
 file_manifest() {
   local dir=$1 name digest
   shift
+  if command -v node >/dev/null && [ -f "$script_dir/inspection.mjs" ]; then
+    node "$script_dir/inspection.mjs" manifest "$dir" "$@"
+    return $?
+  fi
   for name in "$@"; do
     regular_file "$dir/$name"
     digest=$(git hash-object --no-filters -- "$dir/$name") || return

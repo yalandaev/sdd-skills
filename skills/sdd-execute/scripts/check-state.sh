@@ -14,11 +14,13 @@ if [ "${1:-}" = --help ]; then
 fi
 [ "$#" -ge 1 ] || fail 'нужен STATE; см. --help'
 state_input=$1; shift
-task='' review='' current=false packages=false
+task='' review='' current=false packages=false local_only=false diagnostic=false
 checks=() reports=()
 while [ "$#" -gt 0 ]; do
   option=$1; shift
   case "$option" in
+    --local) local_only=true ;;
+    --diagnostic) diagnostic=true ;;
     --current) current=true ;;
     --packages) packages=true ;;
     --task|--review|--check|--report)
@@ -61,8 +63,11 @@ if [ -e "$store" ] || [ -L "$store" ]; then
   regular_file "$store/store-version"
   [ "$(cat "$store/store-version")" = 1 ] || fail 'неизвестный формат хранилища'
   # Проверяются также достижимые blob/subtree; наличие корневого tree недостаточно.
-  store_git fsck --full --no-reflogs --no-dangling >/dev/null || fail 'повреждено хранилище снимков'
+  if [ "$diagnostic" = true ] || { [ "$local_only" = false ] && [ -z "$task" ] && [ "$packages" = false ]; } || ! command -v node >/dev/null; then
+    store_git fsck --full --no-reflogs --no-dangling >/dev/null || fail 'повреждено хранилище снимков'
+  fi
 fi
+roots=()
 field() {
   local file=$1 key=$2
   awk -v key="$key" 'index($0,key ": ")==1 {n++; value=substr($0,length(key)+3)} END {if(n!=1 || value=="") exit 2; print value}' "$file" || fail "нет единственного $key в $file"
@@ -83,8 +88,7 @@ checkpoint() {
   [ "$(git hash-object --no-filters -- "$dir/plan.md")" = "$(cat "$dir/plan.hash")" ] || fail 'сохранённый план не соответствует plan.hash'
   value=$(bash "$script_dir/task-brief.sh" "$dir/plan.md" "$id") || fail 'задача отсутствует/дублируется в сохранённом плане'
   [ "$value" = "$(cat "$dir/brief.md")" ] || fail 'brief не соответствует сохранённому плану'
-  store_git cat-file -e "$(cat "$dir/worktree-tree")^{tree}" || fail 'нет worktree tree'
-  store_git cat-file -e "$(cat "$dir/index-tree")^{tree}" || fail 'нет index tree'
+  roots+=("$(cat "$dir/worktree-tree")" "$(cat "$dir/index-tree")")
   if [ "$kind" = review ]; then regular_file "$dir/previous-package"; fi
   members=()
   while IFS= read -r name; do members+=("$name"); done < <(checkpoint_members "$dir" "$kind")
@@ -92,6 +96,7 @@ checkpoint() {
 }
 shopt -s nullglob
 for task_dir in "$state/tasks/"*; do
+  if [ "$local_only" = true ] && [ "${task_dir##*/}" != "$task" ]; then continue; fi
   safe_directory "$task_dir" "$task_dir"
   id=${task_dir##*/}
   [[ "$id" =~ ^T-[0-9]+$ ]] || fail 'неверная папка задачи'
@@ -140,6 +145,13 @@ if [ -n "$review" ]; then
     checkpoint "$state/tasks/$task/$previous" review "$task"
   fi
 fi
+if [ "${#roots[@]}" -gt 0 ]; then
+  if command -v node >/dev/null; then
+    node "$script_dir/inspection.mjs" trees "$store" "${roots[@]}" || fail 'повреждено хранилище снимков'
+  else
+    for oid in "${roots[@]}"; do store_git cat-file -e "$oid^{tree}" || fail "нет дерева $oid"; done
+  fi
+fi
 if [ -z "$review" ] || [ "$current" = true ]; then
   current_snapshot=$(bash "$script_dir/snapshot.sh" "$root" "$state")
   current_fp=$(printf '%s\n' "$current_snapshot" | awk '$1=="fingerprint:" {print $2}')
@@ -170,7 +182,7 @@ for check in "${checks[@]}"; do
   for phase in before after; do
     [ "$(field "$check" "${phase}_fingerprint")" = "$(field "$check_dir/$phase.txt" fingerprint)" ] || fail 'отчёт расходится со снимком проверки'
     [ "$(field "$check_dir/$phase.txt" fingerprint)" = "$basis_fp" ] &&
-      [ "$(field "$check_dir/$phase.txt" head)" = "$basis_head" ] || fail 'проверка другой версии или сама изменила исходники'
+      [ "$(field "$check_dir/$phase.txt" head)" = "$basis_head" ] || fail "проверка другой версии или сама изменила исходники: $check_dir"
   done
 done
 if [ -n "${current_snapshot:-}" ]; then

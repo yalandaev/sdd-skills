@@ -109,3 +109,22 @@ validate_state() {
   fi
   for item in checks reports tasks; do safe_directory "$state/$item" "$state/$item"; done
 }
+
+# Только завершившийся обработчик сигнала оставляет interrupted без манифеста.
+# Потеря маркера у принятой попытки не является основанием для перемещения.
+recover_interrupted() {
+  local state=$1 dir dest
+  for dir in "$state/checks/"*; do
+    [ -d "$dir" ] && [ ! -L "$dir" ] || continue
+    [ ! -e "$dir/capture-complete" ] && [ ! -L "$dir/capture-complete" ] || continue
+    [ ! -e "$dir/integrity.tsv" ] && [ ! -L "$dir/integrity.tsv" ] || continue
+    [ -f "$dir/result.md" ] && [ ! -L "$dir/result.md" ] || continue
+    awk '/^capture_status: / {n++; status=$2} /^exit_code: / {m++; code=$2}
+      END {exit !(n==1 && m==1 && status=="interrupted" && (code==130 || code==143))}' "$dir/result.md" || continue
+    ensure_directory "$state/interrupted"
+    dest="$state/interrupted/${dir##*/}"
+    [ ! -e "$dest" ] && [ ! -L "$dest" ] || fail "Конфликт попытки: $dest"
+    mv -T -- "$dir" "$dest" || fail "Не удалось сохранить прерванную попытку: $dir"
+    printf 'Прервана проверка: %s\n' "$dest" >&2
+  done
+}

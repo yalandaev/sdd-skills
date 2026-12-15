@@ -55,6 +55,8 @@ function inspectState(state, runs, reports, review, packages=false) {
   for (const file of reports) args.push('--report',native(file));
   if (review) args.push('--task',review.task,'--review',native(review.file));
   if (packages) args.push('--packages');
+  if (typeof packages==='string') args.push('--local','--task',packages);
+  if (!packages) args.push('--local');
   return execFileSync(shell,args,options);
 }
 
@@ -375,6 +377,10 @@ function allAttempts(state,inspection) {
   const basis=git('hash-object','--no-filters','--',inside(state,'obligations.json'));
   const root=field(inspection,'basis_root');
   const runs=[], errors=[];
+  if(stat(path.join(state,'interrupted'))){
+    for(const id of fs.readdirSync(inside(state,'interrupted',true)))
+      console.error('Прервано, не зачтено · interrupted/'+id);
+  }
   for (const id of fs.readdirSync(inside(state,'checks',true)).sort()) {
     try {
       const {meta,log,root:owner,...data}=historical(state,id);
@@ -465,7 +471,7 @@ function reviewCommand(cmd,root,state,basis,args) {
   need(cmd!=='history' || !args.length,'history STATE читает все попытки');
   const selected=final || cmd==='explain' && args.length;
   const data=selected ? collectFacts(root,state,basis,args,true) :
-    {inspection:inspectState(state,[],[],null,cmd!=='history')};
+    {inspection:inspectState(state,[],[],null,taskKey?args[0]:cmd!=='history')};
   const {inspection,cases,snapshots}=data;
   const version=field(inspection,'basis_head')+' · '+field(inspection,'basis_fingerprint');
   const packages=packageKeys(state,basis,inspection);
@@ -475,6 +481,9 @@ function reviewCommand(cmd,root,state,basis,args) {
     need(version===read(inside(dir,'head')).trim()+' · '+read(inside(dir,'fingerprint')).trim() &&
       digest(inside(dir,'plan.md'))===basis.files[read(inside(state,'plan-path')).trim()],
       'Пакет задачи устарел. Перед ревью собери новый пакет');
+    const again=inspectState(state,[],[],null,args[0]);
+    need(again===inspection && packageKeys(state,basis,again).get(args[0])===packages.get(args[0]) &&
+      serial(current(root,state))===serial(basis),'Изменились основания '+args[0]);
     return console.log(packages.get(args[0]));
   }
   const {runs,errors}=allAttempts(state,inspection);
@@ -503,6 +512,10 @@ function reviewCommand(cmd,root,state,basis,args) {
   const key=hash(serial([basis,version,[...packages],reports.filter(r=>r.role.startsWith('T-')).map(r=>r.digest),
     args.map(rel=>[rel,data.held.get(inside(state,rel))]),runs.map(r=>[r.id,r.seal])]));
   need(serial(current(root,state))===serial(basis),'Изменилось основание');
+  const fresh=collectFacts(root,state,basis,args,true);
+  need(fresh.inspection===inspection && serial([...packageKeys(state,basis,fresh.inspection)])===serial([...packages]) &&
+    serial([...fresh.held])===serial([...data.held]) && serial(reviewFiles(state).reports)===serial(reports) &&
+    serial(allAttempts(state,inspection))===serial({runs,errors}),'Изменились основания общей проверки');
   if (cmd==='review-key') return console.log(key);
   const result=view(basis,cases,null,unlinked(root,basis,cases),snapshots);
   const {blocks,pending,deferred,analysis}=reviewGate(review,packages,key,basis);
@@ -518,21 +531,46 @@ function reviewCommand(cmd,root,state,basis,args) {
   if (verdict!=='блокеров не найдено') process.exitCode=1;
 }
 
+// Восстановление не публикует оценку готовности и не меняет прежние материалы.
+function resume(root,state){
+  const basis=current(root,state);
+  const inspection=inspectState(state,[],[],null,true);
+  const packages=packageKeys(state,basis,inspection);
+  const {reports}=reviewFiles(state);
+  const {latest,findings}=reviewState(reports);
+  const {errors}=allAttempts(state,inspection);
+  const blockers=[...findings.values()].filter(f=>!f.resolution && ['critical','major'].includes(f.severity));
+  const confirmed=[];
+  for(const [task,key] of packages){
+    const report=latest.get(task);
+    if(report?.key===key && report.verdict==='pass' &&
+        !blockers.some(f=>(f.task??f.role)===task))confirmed.push(task);
+  }
+  const missing=errors.map(message=>message.split(' · ')[0]);
+  need(serial(current(root,state))===serial(basis),'Изменилось основание при восстановлении');
+  console.log(serial({confirmed,missing,errors,blockers,migrations:0}));
+  if(errors.length || blockers.length)process.exitCode=1;
+}
+
 function main([cmd,arg,...args]) {
   if (cmd==='plan') {
     need(arg && args.length===1,'plan SPEC PLAN');
     console.log(serial(obligations(read(arg),read(args[0]))));
     return;
   }
-  const usage='proof.mjs plan SPEC PLAN | prepare|renew STATE [INPUT...] | check|build|finalize STATE [reports/FILE...] | show|explain STATE QUERY [reports/FILE...] | audit STATE TASK review.ID | compare STATE OLD_RUN NEW_RUN | history STATE | review-key STATE [T-001 | reports/FILE...]';
+  const usage='proof.mjs plan SPEC PLAN | prepare|renew STATE [INPUT...] | check|build|finalize STATE [reports/FILE...] | show|explain STATE QUERY [reports/FILE...] | audit STATE TASK review.ID | compare STATE OLD_RUN NEW_RUN | resume STATE | history STATE | review-key STATE [T-001 | reports/FILE...]';
   if (!cmd || cmd==='--help') return console.log(usage);
   need(arg && ['prepare','renew','check','build','show','audit','compare','verify-inputs',
-    'history','review-key','finalize','explain'].includes(cmd),usage);
+    'history','resume','review-key','finalize','explain'].includes(cmd),usage);
   const root=fs.realpathSync(git('rev-parse','--show-toplevel'));
   const name=path.basename(arg);
   const state=inside(root,'.sdd/'+name,true);
   need(fs.realpathSync(arg)===fs.realpathSync(state) && name!=='local','Нужен STATE этой рабочей копии');
   need(read(inside(state,'sdd-mode')).trim()==='safe','Помощник только для safe');
+  if(cmd==='resume'){
+    need(!args.length,usage);
+    return resume(root,state);
+  }
   if (cmd==='verify-inputs') {
     need(!args.length,usage);
     current(root,state);

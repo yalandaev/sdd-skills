@@ -53,8 +53,8 @@ write_result() {
   mv -- "$run/result.tmp" "$run/result.md"
 }
 exit_code=130 after_fp=unknown capture_status=interrupted
-trap 'write_result "$@"; exit 130' INT
-trap 'exit_code=143; write_result "$@"; exit 143' TERM
+trap 'exit_code=130; capture_status=interrupted; write_result "$@"; exit 130' INT
+trap 'exit_code=143; capture_status=interrupted; write_result "$@"; exit 143' TERM
 set +e
 "$@" 2>&1 | tee "$run/output.log"
 pipeline=("${PIPESTATUS[@]}")

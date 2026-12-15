@@ -48,6 +48,9 @@ fingerprint=$(
     printf '\0untracked\0'
     # NUL-разделители сохраняют пробелы, переводы строк и кириллицу в именах.
     git ls-files --others --exclude-standard -z -- . ':(top,exclude).sdd' |
+      if command -v node >/dev/null; then
+        node "$script_dir/inspection.mjs" untracked
+      else
       while IFS= read -r -d '' file; do
         printf '%s\0' "$file"
         if [ -L "$file" ]; then
@@ -59,6 +62,7 @@ fingerprint=$(
         fi
         printf '\0'
       done || exit $?
+      fi
   } | git hash-object --stdin
 ) || exit $?
 printf 'head: %s\nfingerprint: %s\n' "$head" "$fingerprint"

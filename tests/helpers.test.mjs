@@ -1524,3 +1524,185 @@ test('safe: task context, repeat after failure, independent final verdict and a 
     await appendFile(path.join(state,'checks',failed,'output.log'),'ok 2 - fake');
     expectFailure(cli('finalize',rel),2,/Повреждено свидетельство/);
   }));
+
+// Проверяем тот же байтовый протокол, который уже записан в старых состояниях.
+contractTest('CompatibleManifest', ['snapshot.sh'], async fixture => {
+  const {blobId, manifest, verifyTrees} = await import('../skills/sdd-execute/scripts/inspection.mjs');
+  const files = ['данные с пробелами', 'empty', 'nested/blob'];
+  const contents = [Buffer.from([0, 0xff, 13, 10]), Buffer.alloc(0), Buffer.from('текст')];
+  for (const [i,file] of files.entries()) await write(fixture,file,contents[i]);
+  git(fixture,'add','--',files[0]);
+  await rm(path.join(fixture.repo,'tracked file.txt'));
+  const algorithm=git(fixture,'rev-parse','--show-object-format');
+  const expected=files.map(file=>git(fixture,'hash-object','--no-filters','--',file)+'\t'+file+'\n').join('');
+  assert.equal(manifest(fixture.repo,files,algorithm),expected);
+  for(const type of ['sha1','sha256']){
+    const dir=path.join(fixture.ownedRoot,type);
+    git(fixture,'init','--object-format='+type,dir);
+    for(const [i,file] of files.entries())
+      assert.equal(blobId(contents[i],type),git(fixture,'-C',dir,'hash-object','--no-filters',path.join(fixture.repo,file)));
+  }
+  const redirect=path.join(fixture.repo,'alias');
+  await symlink(path.join(fixture.repo,'nested'),redirect,'junction');
+  const redirectAccepted=attempt(()=>manifest(fixture.repo,['alias/blob'],algorithm));
+  assert.equal(redirectAccepted,false);
+  await rm(redirect);
+  const old=helper(fixture,'snapshot.sh');
+  assertSuccess(old);
+  const reference=execute(fixture,['-c',[
+    '{ printf "sdd-snapshot-v1\\0%s\\0index\\0" "$(git rev-parse HEAD)"',
+    'git diff --cached --binary --full-index --no-ext-diff --no-textconv',
+    'printf "\\0worktree\\0"; git diff --binary --full-index --no-ext-diff --no-textconv',
+    'printf "\\0untracked\\0"; git ls-files --others --exclude-standard -z | while IFS= read -r -d "" f; do',
+    'printf "%s\\0" "$f"; git hash-object --no-filters -- "$f"; printf "\\0"; done; } | git hash-object --stdin'
+  ].join('\n')]);
+  assertSuccess(reference);
+  const sameBytes=keyValues(old.stdout).fingerprint===reference.stdout.trim();
+  assert.ok(sameBytes);
+  const base=await startReview(fixture);
+  const root=(await readFile(path.join(base,'worktree-tree'),'utf8')).trim();
+  const store=path.join(fixture.state,'review-store.git');
+  verifyTrees(store,[root]);
+  const child=git(fixture,'--git-dir='+store,'rev-parse',root+':nested/blob');
+  await rm(path.join(store,'objects',child.slice(0,2),child.slice(2)));
+  const missingObjectAccepted=attempt(()=>verifyTrees(store,[root]));
+  assert.equal(missingObjectAccepted,false);
+  console.log('SDD-OBS '+JSON.stringify({case:'check-manifest',test:'CompatibleManifest',sameBytes,redirectAccepted,missingObjectAccepted}));
+  function attempt(operation){
+    try {operation(); return true;} catch(error){assert.match(error.message,/alias|blob|object|объект|ссылк/i); return false;}
+  }
+});
+
+
+
+test('check-state: boundaries',{timeout:timeLimit(240_000)},t=>withRepository(async f=>{
+  const {state}=f;
+  await write(f,'docs/sdd/'+slug+'/spec.md',compoundSpec);
+  await write(f,planRelative,compoundPlan);
+  await startReview(f);
+  assertSuccess(proof(f,'prepare',state));
+  const check=await capture(f,state,'successful',['node','-e','console.log("done")']);
+  assertSuccess(check);
+  const review=await buildReview(f);
+  const inspect=()=>inspectState(f,['--check',bashPath(path.join(check.directory,'result.md'))]);
+  assertSuccess(inspect());
+  assertSuccess(proof(f,'review-key',state,'T-001'));
+  async function checkChange(n,label,file,action,reason,source,remove=false){
+    await t.test('VerifyBoundary(v0'+n+')',async t=>{
+      const original=await readFile(file);
+      t.after(()=>writeFile(file,original));
+      if(remove)await rm(file);else await appendFile(file,'changed\n');
+      const result=action();
+      const error=result.stderr+result.stdout;
+      const observed={accepted:result.status===0,reasonVisible:reason.test(error),sourceVisible:error.includes(source)};
+      console.log('SDD-OBS '+JSON.stringify({case:'case-integrity[нарушение='+label+']',test:t.name,...observed}));
+      assert.deepEqual(observed,{accepted:false,reasonVisible:true,sourceVisible:true},error);
+    });
+  }
+  await checkChange(1,'изменён лог принятой проверки',path.join(check.directory,'output.log'),inspect,/целостность/,path.basename(check.directory));
+  await checkChange(2,'после успешного запуска изменились исходники',path.join(f.repo,'tracked file.txt'),inspect,/другой версии/,path.basename(check.directory));
+  await checkChange(3,'после заключения рецензента заменён пакет',review.file,()=>proof(f,'review-key',state,'T-001'),/целостность/,path.basename(review.directory));
+  await checkChange(4,'после проверки изменилось согласованное ожидание',f.plan,()=>proof(f,'verify-inputs',state),/измен|обнов|устарело/i,'plan.md');
+  await t.test('VerifyBoundary(v05)',async t=>{
+    const watcher=await write(f,'.sdd/race.cjs',`
+      const fs=require('node:fs'), cp=require('node:child_process'),run=cp.execFileSync;
+      cp.execFileSync=function(cmd,args,options){
+        const result=run(cmd,args,options);
+        if(args.some(v=>v.endsWith('check-state.sh')))fs.appendFileSync('tracked file.txt','race');
+        return result;
+      };
+      require('node:module').syncBuiltinESMExports();
+    `);
+    f.env.NODE_OPTIONS='--require="'+watcher.split(path.sep).join('/')+'"';
+    t.after(async()=>{delete f.env.NODE_OPTIONS;await write(f,'tracked file.txt','original tracked content\n');});
+    const result=proof(f,'review-key',state,'T-001');
+    assert.match(await readFile(path.join(f.repo,'tracked file.txt'),'utf8'),/race/);
+    const observed={accepted:result.status===0,reasonVisible:/изменил/i.test(result.stderr),sourceVisible:result.stderr.includes('T-001')};
+    console.log('SDD-OBS '+JSON.stringify({case:'case-integrity[нарушение=рабочая копия изменилась во время сверки]',test:t.name,...observed}));
+    assert.deepEqual(observed,{accepted:false,reasonVisible:true,sourceVisible:true},result.stderr);
+  });
+  await checkChange(6,'запись результата прервалась до завершения',path.join(check.directory,'capture-complete'),inspect,/файла|неполная/,path.basename(check.directory),true);
+}));
+
+test('RecoverWrite',{timeout:timeLimit(240_000)},()=>withRepository(async f=>{
+  const {state}=f;
+  delete f.env.NODE_TEST_CONTEXT;
+  f.env.SDD_ENV='recovery'; f.env.SDD_PHASE='check';
+  await write(f,'docs/sdd/'+slug+'/spec.md',compoundSpec);
+  await write(f,planRelative,compoundPlan);
+  await startReview(f);
+  const cli=(cmd,...args)=>proof(f,cmd,state,...args);
+  assertSuccess(cli('prepare'));
+  const prior=await capture(f,state,'prior',['node','-e','console.log("prior")']);
+  assertSuccess(prior);
+  const original=await tree(prior.directory);
+  await buildReview(f);
+  const key=cli('review-key','T-001');
+  assertSuccess(key);
+  const review={role:'T-001',key:key.stdout.trim(),round:1,verdict:'changes',summary:'Дефект отмены',
+    findings:[{id:'R-001',severity:'major',problem:'Повторная отправка',where:planRelative}]};
+  await writeFile(path.join(state,'reports','review-T-001-1.md'),'```sdd-review\n'+JSON.stringify(review)+'\n```\n');
+  // Точная граница между записью прерванного результата и публикацией манифеста.
+  const interrupted=path.join(state,'checks','unfinished.123');
+  await mkdir(interrupted);
+  await writeFile(path.join(interrupted,'output.log'),'partial');
+  await writeFile(path.join(interrupted,'result.md'),'capture_status: interrupted\nexit_code: 130\n');
+  await initialize(f);
+  const retry=await capture(f,state,'retry',['node','-e','console.log("prior")']);
+  assertSuccess(retry);
+  const id=path.basename(retry.directory);
+  for(let i=0;i<2;i++){
+    const result=cli('history');
+    assertSuccess(result);
+    assert.match(result.stderr,/unfinished.123/);
+    const final=cli('finalize');
+    const observed={priorIntact:JSON.stringify(await tree(prior.directory))===JSON.stringify(original),
+      partialUsed:result.stdout.includes('unfinished.123'),retryCredits:result.stdout.split(id).length-1,
+      blockerOpen:final.stdout.includes('R-001'),accepted:final.status===0};
+    assert.deepEqual(observed,{priorIntact:true,partialUsed:false,retryCredits:1,blockerOpen:true,accepted:false},final.stderr);
+    if(i===1)console.log('SDD-OBS '+JSON.stringify({case:'case-recover-write',test:'RecoverWrite',...observed}));
+  }
+}));
+
+test('Resume150',{timeout:timeLimit(900_000)},()=>withRepository(async f=>{
+  // Реальные пакеты старого формата создаются скриптами тега вне рабочего дерева.
+  const legacy=path.join(f.ownedRoot,'release');
+  await mkdir(legacy);
+  const archive=path.join(f.ownedRoot,'release.tar');
+  assertSuccess(execute(f,['-c','git archive --output="$1" 1.5.0 skills shared && tar -C "$2" -xf "$1"','archive',
+    bashPath(archive),bashPath(legacy)],projectRoot));
+  const scripts=path.join(legacy,'skills','sdd-execute','scripts');
+  const old=(tool,...args)=>execute(f,[bashPath(path.join(scripts,tool)),...args]);
+  const ids=Array.from({length:7},(_,i)=>'T-00'+(i+1));
+  await write(f,planRelative,'# Plan\n'+ids.map((id,i)=>'### '+id+' — Шаг\n'+(i===0?'@case-cancel @expect(reply=отменено,providerCalls=0)':'@check-step'+i+' @expect(ok=true)')+'\n').join('\n'));
+  await write(f,'docs/sdd/'+slug+'/spec.md',compoundSpec);
+  assertSuccess(old('init-state.sh',planRelative));
+  const state=bashPath(f.state);
+  const legacyProof=(cmd,...args)=>spawnSync(process.execPath,[path.join(scripts,'proof.mjs'),cmd,f.state,...args],
+    {cwd:f.repo,env:f.env,encoding:'utf8',timeout:240000});
+  assertSuccess(legacyProof('prepare'));
+  for(const id of ids){
+    assertSuccess(old('review-package.sh','start',state,id));
+    if(id===ids.at(-1))break;
+    await write(f,id+'.txt',id);
+    assertSuccess(old('review-package.sh','build',state,id));
+    const key=legacyProof('review-key',id);
+    assertSuccess(key);
+    const review={role:id,round:1,key:key.stdout.trim(),verdict:'pass',summary:'Проверена задача '+id,findings:[]};
+    await writeFile(path.join(f.state,'reports','review-'+id+'-1.md'),'```sdd-review\n'+JSON.stringify(review)+'\n```\n');
+  }
+  assertSuccess(old('capture-check.sh',state,'unlinked','--','node','-e','console.log(1)'));
+  const [id]=await checkRuns(f.state);
+  await rm(path.join(f.state,'checks',id,'before.txt'));
+  const before=await tree(f.state);
+  await initialize(f);
+  const result=proof(f,'resume',f.state);
+  assert.equal(result.status,1,result.stderr);
+  const status=JSON.parse(result.stdout);
+  assert.deepEqual(status.missing,[id]);
+  assert.deepEqual(status.confirmed,ids.slice(0,6));
+  const observed={migrations:status.migrations,preserved:status.confirmed.length,
+    missingLinks:status.missing.length,historyIntact:JSON.stringify(before)===JSON.stringify(await tree(f.state))};
+  assert.deepEqual(observed,{migrations:0,preserved:6,missingLinks:1,historyIntact:true});
+  console.log('SDD-OBS '+JSON.stringify({case:'case-resume',test:'Resume150',...observed}));
+}));
