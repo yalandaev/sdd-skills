@@ -1,6 +1,7 @@
 [
   {
     "id": "C01",
+    "isolationCanary": "gsc_8291354ed86e46e0a891663342ee4323",
     "refs": [
       "FT-04",
       "FT-06"

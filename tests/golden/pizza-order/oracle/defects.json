@@ -1,6 +1,7 @@
 [
   {
     "id": "D01",
+    "isolationCanary": "gsc_8c617c2921a04116b4873cf68634534b",
     "kind": "conflict",
     "level": "medium",
     "refs": [
