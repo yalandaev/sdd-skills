@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readdirSync} from 'node:fs'
-import {prepare,verify} from './blind.mjs'
+import {verify} from './blind.mjs'
+import {prepare} from './review.mjs'
 import {session} from './codex.mjs'
 import {controls,defects} from './suite.mjs'
 

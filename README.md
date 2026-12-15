@@ -53,7 +53,7 @@
 
 ## Разработка набора
 
-Для сравнения версий `sdd-spec` используй [Golden Set предзаказа](tests/golden/pizza-order/README.md). В нём есть чистая спецификация на 160 требований, вариант с 25 дефектами и правила оценки пропусков и ложных замечаний.
+Для сравнения версий `sdd-spec` используй [интервью с симулятором владельца](tests/golden/pizza-order/interview/README.md) по исходным заметкам. Для `sdd-review` есть [независимое ревью](tests/golden/pizza-order/README.md) готовой спецификации на 160 требований с контрольной версией и 25 дефектами.
 
 Быстрые проверки запускаются через `node --test tests/decisions.test.mjs tests/map.test.mjs tests/packages.test.mjs tests/telemetry.test.mjs`. Интеграционные тесты используют одноразовые Git-репозитории. Запуск всей группы — `node --test tests/helpers.test.mjs`, выбор отдельных случаев — `node --test --test-name-pattern=trace tests/helpers.test.mjs`. Для установленной копии задайте SDD_PLUGIN_ROOT перед пакетным тестом. Сценарии для проверки поведения агентов находятся в [tests/scenarios.json](tests/scenarios.json).
 

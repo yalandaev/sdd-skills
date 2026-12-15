@@ -1,5 +1,5 @@
 import {spawnSync} from 'node:child_process'
-import {mkdtempSync,realpathSync,rmdirSync} from 'node:fs'
+import {mkdtempSync,realpathSync,rmdirSync,writeFileSync,unlinkSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join,relative,isAbsolute,sep} from 'node:path'
 import {fileURLToPath} from 'node:url'
@@ -16,16 +16,25 @@ export const args = ['exec','--ephemeral','--ignore-user-config','--skip-git-rep
     'permissions.blind.filesystem={":workspace_roots"="read"}',
     'permissions.blind.network.enabled=false'].flatMap(setting=>['-c',setting]),'-']
 
-export function session(input,spawn=spawnSync){
+export function session(input,spawn=spawnSync,schema){
   const base = realpathSync(tmpdir())
   const rel=relative(repo,base)
   if(!(isAbsolute(rel)||rel==='..'||rel.startsWith('..'+sep))) throw Error('Temporary directory inside repository')
   const cwd=mkdtempSync(join(base,'session-'))
+  const command=args.slice()
+  const format=join(cwd,'format.json')
+  let written=false
   try{
+    if(schema){
+      writeFileSync(format,JSON.stringify(schema),{flag:'wx'})
+      written=true
+      command.splice(-1,0,'--output-schema',format)
+    }
     const env=Object.fromEntries(Object.entries(process.env).filter(([k])=>
       /^(path|systemroot|windir|comspec|pathext|home|userprofile|localappdata|appdata|lang|tmpdir|tmp|temp)$/i.test(k)))
-    return spawn('codex',args,{cwd,env,input,encoding:'utf8',timeout:240000,maxBuffer:4*1024*1024,windowsHide:true})
+    return spawn('codex',command,{cwd,env,input,encoding:'utf8',timeout:240000,maxBuffer:4*1024*1024,windowsHide:true})
   }finally{
+    if(written) unlinkSync(format)
     rmdirSync(cwd)
   }
 }
