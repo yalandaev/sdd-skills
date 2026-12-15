@@ -34,6 +34,7 @@ write_result() {
   {
     printf '# Результат проверки\n\n'
     printf 'label: %s\nstarted_utc: %s\ncwd: %s\n' "$label" "$started" "$caller_dir"
+    if [ -n "${duration_ms:-}" ]; then printf 'duration_ms: %s\n' "$duration_ms"; fi
     printf 'phase: %s\nsuite: %s\ntask: %s\n' "$phase" "$suite" "$task"
     printf 'exit_code: %s\nbefore_fingerprint: %s\nafter_fingerprint: %s\n' "$exit_code" "$before_fp" "$after_fp"
     printf 'capture_status: %s\n\nКоманда (экранированные argv):\n\n```bash\n' "$capture_status"
@@ -46,9 +47,16 @@ exit_code=130 after_fp=unknown capture_status=interrupted
 trap 'exit_code=130; capture_status=interrupted; write_result "$@"; exit 130' INT
 trap 'exit_code=143; capture_status=interrupted; write_result "$@"; exit 143' TERM
 set +e
+start_tick=${EPOCHREALTIME:-}
 "$@" 2>&1 | tee "$run/output.log" >/dev/null
 pipeline=("${PIPESTATUS[@]}")
+end_tick=${EPOCHREALTIME:-}
 set -e
+duration_ms=
+if [[ "$start_tick" =~ ^[0-9]+[.,][0-9]{6}$ && "$end_tick" =~ ^[0-9]+[.,][0-9]{6}$ ]]; then
+  duration_ms=$(( (${end_tick//[.,]/} - ${start_tick//[.,]/}) / 1000 ))
+  if [ "$duration_ms" -lt 0 ]; then duration_ms=; fi
+fi
 exit_code=${pipeline[0]}
 capture_status=recorded
 if [ "${pipeline[1]}" -ne 0 ]; then capture_status=output-write-failed; fi

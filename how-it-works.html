@@ -1,0 +1,461 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SDD Skills · От требования до проверенного изменения</title><style>
+:root{--ink:#172e32;--muted:#4a6364;--teal:#086654;--paper:#fbfcf9;--line:#d6e0d9;--pale:#eaf3ed;--mono:Consolas,'Courier New',monospace}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:var(--paper);font:17px/1.58 'Segoe UI',sans-serif}
+a{color:var(--teal);text-underline-offset:3px}
+a:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid #b65824;outline-offset:3px}
+.wrap{display:grid;grid-template-columns:244px minmax(0,840px);gap:clamp(36px,6vw,104px);max-width:1290px;margin:auto;padding:0 40px;justify-content:center}
+aside{position:sticky;align-self:start;top:0;padding:40px 0 24px;max-height:100vh;overflow:auto}
+main{min-width:0;padding:40px 0 65vh}
+.brand{font-size:22px;font-weight:720;letter-spacing:-.7px;display:flex;align-items:center;text-decoration:none;gap:12px}
+.brand b{display:block;color:white;background:var(--teal);border-radius:8px;font:700 19px/36px var(--mono);width:36px;text-align:center}
+nav{display:grid;gap:3px;margin-top:27px}
+nav a{font-size:15px;display:flex;align-items:center;gap:11px;padding:8px 10px;text-decoration:none;color:var(--muted);border-radius:7px;line-height:1.25}
+nav small{font:13px var(--mono)}
+nav a:hover,nav a[aria-current]{background:var(--pale);color:var(--teal)}
+nav a[aria-current]{font-weight:650}
+.kicker,.code{color:var(--teal);font:600 14px/1.5 var(--mono);letter-spacing:.04em}
+.kicker{letter-spacing:.12em;text-transform:uppercase}
+h1,h2,h3{line-height:1.16;text-wrap:balance}
+h1{font-size:clamp(38px,4vw,54px);letter-spacing:-.045em;margin:15px 0 24px}
+header p{font-size:19px}
+section{position:relative;scroll-margin-top:16px;padding:28px 0 22px;margin-top:20px;border-top:1px solid var(--line)}
+h2{display:flex;align-items:baseline;gap:14px;font-size:clamp(27px,2.4vw,35px);letter-spacing:-.03em;margin:0 0 24px}
+h2 i{font:500 19px var(--mono);color:var(--teal)}
+h3{margin:32px 0 14px;font-size:23px;letter-spacing:-.018em}
+li{margin:8px 0}
+p,li,td{overflow-wrap:anywhere}
+code,.raw{font: .93em/1.55 var(--mono);background:#e8f0ed;border-radius:4px;padding:.06em .23em}
+pre{margin:20px 0;padding:21px;background:#102e33;border-radius:12px;color:#edfaf4;overflow:auto;font:15px/1.6 var(--mono);tab-size:2}
+pre code{font:inherit;background:none;padding:0}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:10px;margin:17px 0}
+table{width:100%;border-collapse:collapse;font-size:16px;background:#fff;line-height:1.48}
+th,td{text-align:left;vertical-align:top;padding:13px 15px;min-width:120px}
+th{background:#eaf0ed;color:#365051;font-size:14px}
+td{border-top:1px solid var(--line)}
+td:first-child{font-weight:600;min-width:135px}
+.roles,.compare,.stats{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.role{display:flex;flex-direction:column;gap:10px;padding:20px;border-radius:14px;border:1px solid #c9dbd1;text-decoration:none;background:white;color:var(--ink);font-size:16px;line-height:1.43}
+.role:hover{border-color:var(--teal);background:#f4faf5}
+.role b{float:right;font-size:18px}
+.role strong{font-size:20px;letter-spacing:-.025em;line-height:1.23}
+.role em{margin-top:auto;padding-top:7px;color:var(--teal);font:15px var(--mono)}
+.cycle{font-size:16px;border-left:3px solid var(--teal);padding:11px 16px;margin-top:15px;background:var(--pale)}
+.cycle b{display:inline-block;min-width:130px}
+.lab{margin:24px 0;padding:24px;border:1px solid #c5dcd1;background:#edf5ee;border-radius:16px;font-size:16px}
+.lab h3{margin:0}
+.switch{display:flex;flex-wrap:wrap;gap:7px;margin:18px 0}
+button{background:white;border:1px solid #afc8bb;color:var(--teal);font:600 14px 'Segoe UI',sans-serif;border-radius:6px;padding:10px 12px;cursor:pointer}
+button:hover{border-color:var(--teal)}
+button[aria-pressed=true]{color:white;background:var(--teal);border-color:var(--teal)}
+.compare>div,.stats>div{background:white;border-radius:9px;padding:12px 16px}
+.compare strong{display:block;margin-bottom:8px}
+.compare .warn{background:#fff0df;color:#833e18}
+.stats>div{font-size:14px;color:var(--muted)}
+.stats strong{display:block;font:600 30px/1.3 var(--mono);margin-top:5px}
+.green{color:var(--teal)}
+.red{color:#943f20}
+.pane p:last-child{margin-bottom:0}
+summary{cursor:pointer;color:var(--teal);font-weight:600}
+.raw{overflow-wrap:anywhere;background:white;padding:8px 12px}
+#sources li{padding-bottom:6px}
+@media(max-width:980px){
+.wrap{display:block;max-width:875px;padding:0 28px}
+aside{position:static;max-height:none;overflow:visible;padding:22px 0 0}
+nav{margin-top:15px;grid-template-columns:repeat(3,1fr)}
+main{padding-top:35px}
+}
+@media(max-width:660px){
+body{font-size:16px}.wrap{padding:0 16px}nav{grid-template-columns:1fr 1fr;column-gap:5px}nav a{font-size:14px;padding:7px 3px;gap:6px}
+header p{font-size:17px}.roles,.compare{grid-template-columns:1fr}.lab{padding:16px}
+h1{font-size:36px}h2{font-size:27px;gap:10px}h2 i{font-size:16px}h3{font-size:21px}
+pre{padding:15px;font-size:14px}td,th{padding:9px;font-size:14px}td:first-child{min-width:110px}
+.stats>div{padding:9px;font-size:13px;overflow-wrap:anywhere}.cycle b{display:block}
+}
+@media print{aside{display:none}.wrap{display:block}main{padding:0}section{break-before:auto}pre{white-space:pre-wrap;overflow-wrap:anywhere}pre,.role,tr,.lab{break-inside:avoid}*{print-color-adjust:exact}}
+</style></head>
+<body id="top"><div class="wrap"><aside><a class="brand" href="#top"><b>↗</b>SDD Skills</a><nav aria-label="Содержание"><a href="#work"><small>01</small>Четыре скилла</a><a href="#idea"><small>02</small>Пример задачи</a><a href="#spec"><small>03</small>Спецификация</a><a href="#plan"><small>04</small>План</a><a href="#trace"><small>05</small>Трассировка</a><a href="#time"><small>06</small>Темпоральная логика</a><a href="#tests"><small>07</small>Качество тестов</a><a href="#version"><small>08</small>Версия кода</a><a href="#review"><small>09</small>Независимое ревью</a><a href="#files"><small>10</small>Файлы и контекст</a><a href="#sources"><small>11</small>Исходники</a></nav></aside>
+<main><header><span class="kicker">Техническое руководство</span><h1>От требования до проверенного изменения</h1>
+<p><strong>SDD Skills — четыре скилла для разработки по спецификации</strong> (<em>Spec-Driven Development</em>) в Codex и ZCode. Вы с агентом описываете нужное поведение на примерах. По этим примерам агент составляет план, пишет код и тесты. Независимый рецензент проверяет, выполняются ли исходные требования и какие ошибки могли пропустить тесты.</p>
+</header><section id="work"><h2><i>01</i>Как работают четыре скилла</h2><div class="roles"><a class="role" href="#spec"><span class="code">01 / sdd-spec <b>↗</b></span><strong>Что должна делать система?</strong><span>Обсуждаете правила и пограничные случаи. Согласуете примеры поведения.</span><em>spec.md</em></a><a class="role" href="#plan"><span class="code">02 / sdd-plan <b>↗</b></span><strong>Как это реализовать?</strong><span>Агент разбивает работу на задачи. Вы согласуете решение и проверки.</span><em>plan.md</em></a><a class="role" href="#trace"><span class="code">03 / sdd-execute <b>↗</b></span><strong>Что изменилось и что проверено?</strong><span>Исполнитель вносит правки, пишет тесты и сохраняет результаты. Координатор сверяет их с планом.</span><em>код · тесты · записи запусков</em></a><a class="role" href="#review"><span class="code">04 / sdd-review <b>↗</b></span><strong>Что могло пойти не так?</strong><span>Независимый рецензент проверяет задачу. Блокирующие замечания возвращаются исполнителю.</span><em>заключение · замечания</em></a></div><div class="cycle"><b>Цикл задачи</b> Реализация → ревью → исправление → повторная проверка<br><b>Весь план</b> Общая проверка → ревью по трём направлениям → итог</div>
+<p><code>sdd-execute</code> координирует работу. В одной рабочей копии агент выполняет задачи по очереди. Независимые задачи можно вести параллельно в отдельных копиях. <code>sdd-review</code> проверяет каждую задачу и общий результат. При подготовке спецификации или плана его можно вызвать по запросу.</p>
+<p>Согласование документа означает, что он готов к работе. Агент переходит к следующему этапу, если вы его уже поручили.</p>
+<h3>Из чего состоит комплект</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Компонент</th>
+<th>Что делает</th>
+<th>Пример</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Инструкции роли в <code>skills/*/SKILL.md</code></td>
+<td>Определяют, какие решения принимает агент и когда передаёт работу дальше</td>
+<td>Исполнитель готовит изменения, отдельный рецензент проверяет их</td>
+</tr>
+<tr>
+<td>Общие правила в <code>shared/references/</code></td>
+<td>Подсказывают, какие риски искать и как поставить проверку</td>
+<td>Для очереди нужно определить, когда обработка закончена и возможен ли повтор</td>
+</tr>
+<tr>
+<td>Локальные скрипты Bash и Node.js</td>
+<td>Извлекают задачи, записывают запуски, сравнивают версии, связывают результаты с планом</td>
+<td><code>trace.mjs</code> находит запланированный тест, который пропустили при запуске</td>
+</tr>
+<tr>
+<td>Код и тесты вашего проекта</td>
+<td>Выполняют операцию и измеряют её реальные эффекты</td>
+<td>Тест перехватывает обращение к внешнему сервису и считает вызовы</td>
+</tr>
+</tbody>
+</table></div>
+</section><section id="idea"><h2><i>02</i>Как из идеи получается проверка</h2><p>Проследим один пример через все четыре скилла. Вы просите добавить отмену запланированного уведомления. Отправка выполняется фоновым обработчиком. Что делать, если пользователь нажал «Отменить» как раз в момент отправки?</p>
+<p>В ходе интервью агент изучает код, сверяет значения терминов со словарём проекта и выносит на обсуждение развилки, от которых зависит поведение. Здесь важно договориться, что значит «отправлено». Для примера выберем границу ответственности сервиса — вызов провайдера. Доставку сообщения на устройство проверяли бы отдельно.</p>
+</section><section id="spec"><h2><i>03</i>Спецификация и два исхода гонки</h2><p><code>sdd-spec</code> записывает договорённость в <code>spec.md</code>. Функциональные требования получают номера <code>FT</code>, требования к качеству — <code>QA</code>. В этом примере нас интересует согласованность двух конкурирующих операций.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>ID</th>
+<th>Правило</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>QA-01</td>
+<td>Побеждает операция, которая первой зафиксировала переход из состояния «ожидает». После успешной отмены отправка запрещена. Если победила отправка, провайдер должен получить ровно один вызов.</td>
+</tr>
+</tbody>
+</table></div>
+<p>У правила есть <strong>запрет</strong> и <strong>обязательный результат</strong>. Если случайно отключить отправку вообще, проверка одного запрета пройдёт. Поэтому агент записывает оба исхода в одну таблицу примеров.</p>
+<pre><code class="language-gherkin">@QA-01 @case-race
+Scenario Outline: Одновременная отмена и отправка
+  Given уведомление ожидает отправки
+  When отмена и отправка конкурируют за это уведомление
+  And первой фиксирует переход операция «&lt;действие&gt;»
+  Then ответ на отмену — «&lt;ответ&gt;»
+  And состояние в базе — «&lt;состояние&gt;»
+  And число вызовов провайдера равно &lt;число&gt;
+
+Examples:
+  | действие | ответ          | состояние  | число |
+  | отмена   | отменено       | отменено   | 0     |
+  | отправка | уже отправлено | отправлено | 1     |
+</code></pre>
+<p>Это запись сценария на языке Gherkin. <code>Given</code> задаёт исходные условия, <code>When</code> — действие, <code>Then</code> — ожидаемый результат. Каждая строка <code>Examples</code> даёт самостоятельный случай для проверки. Здесь их два.</p>
+</section><section id="plan"><h2><i>04</i>План и критерии успеха</h2><p><code>sdd-plan</code> проверяет, где код фиксирует переход, можно ли управлять порядком операций в тесте и как перехватить вызов провайдера. Если ответ зависит от версии библиотеки, агент сверяет установленную версию и при необходимости ставит небольшой эксперимент в изоляции.</p>
+<p>В <code>plan.md</code> появляется строка, которая связывает тест с обоими исходами. Фигурные скобки обозначают подстановку значений из <code>Examples</code>.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Тест</th>
+<th>Проверка</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Race</td>
+<td><code>@case-race</code> <code>@expect(first={действие},reply={ответ},stored={состояние},providerCalls={число})</code></td>
+</tr>
+</tbody>
+</table></div>
+<h3>T-001 — Отмена уведомления</h3>
+<p>В задаче плана агент описывает изменение и способ проверки. В нашем примере обе операции могут сменить статус только из состояния «ожидает». Проверку и запись нужно выполнить атомарно, иначе обе операции могут решить, что выиграли.</p>
+<p>Тест Race должен воспроизвести оба порядка. Победителя определяем по зафиксированному переходу, ответ читаем из API, состояние — из базы, число вызовов — из журнала обращений к провайдеру.</p>
+</section><section id="trace"><h2><i>05</i>Трассировка от требования до теста</h2><p><strong>Трассировка отвечает на вопрос «Какой именно случай мы проверили?»</strong> У нас одно требование, одна задача и один параметризованный тест. Для приёмки нужны два разных результата.</p>
+<pre><code class="language-text">spec.md                    plan.md          вывод тестов
+QA-01 → @case-race    →    T-001 → Race ─┬─ Race(отмена)
+                                         └─ Race(отправка)
+</code></pre>
+<ol>
+<li><strong>Разобрать требования.</strong> <code>obligations.mjs</code> читает таблицы FT/QA, метки и строки примеров. Каждый вариант получает ID по входным параметрам. Здесь это <code>case-race[действие=отмена]</code> и <code>case-race[действие=отправка]</code>. Перестановка строк их не меняет.</li>
+<li><strong>Найти задачу.</strong> По <code>@case-race</code> скрипт находит строку плана, а по имени Race в разделе T-001 — задачу. Отдельная техническая проверка вне Gherkin может иметь собственную метку <code>@check-...</code>.</li>
+<li><strong>Сопоставить результаты.</strong> <code>evidence.mjs</code> извлекает имена и исходы из TAP или подробного текстового вывода <code>dotnet test</code>. Уникальность имени проверяется по всему плану, даже если агент запросил одну задачу.</li>
+<li><strong>Показать пробелы.</strong> <code>trace.mjs</code> формирует сводку. Если дважды запустить только отмену, отправка останется непроверенной.</li>
+</ol>
+<h3>Когда хватает имени, а когда нужны измерения</h3>
+<p>Для обычного теста с уникальным именем достаточно успешной именованной проверки на нужной версии. Например, <code>ok 1 - SaveLabel</code> подтверждает выполнение теста SaveLabel. Что именно он сравнил, видно в коде теста.</p>
+<p>Для гонки мы дополнительно задали <code>@expect</code>. Это ожидаемые значения из плана. Фактические значения тест печатает одной строкой <code>SDD-OBS</code>. Вот фрагмент лога для случая, когда первой прошла отмена.</p>
+<pre><code class="language-text"># SDD-OBS {&quot;case&quot;:&quot;case-race[действие=отмена]&quot;,&quot;test&quot;:&quot;Race(отмена)&quot;,&quot;first&quot;:&quot;отмена&quot;,&quot;reply&quot;:&quot;отменено&quot;,&quot;stored&quot;:&quot;отменено&quot;,&quot;providerCalls&quot;:0}
+ok 1 - Race(отмена)
+</code></pre>
+<p>Скрипт находит по <code>case</code> нужный вариант, по <code>test</code> — результат запуска. Затем сравнивает поля с ожиданиями. Совместные эффекты одной операции должны присутствовать в одном наблюдении. Если взять ответ из первой попытки, а счётчик из второй, связь между ними потеряется.</p>
+<div class="lab" data-widget><h3>Что зачтёт трассировка?</h3><p>Выберите, какой лог тестов передать на сверку. Результаты заранее рассчитаны функцией <code>check()</code> из <code>trace.mjs</code>.</p><div class="switch"><button type="button" aria-pressed="true">Только отмена</button><button type="button" aria-pressed="false">Нет счётчика</button><button type="button" aria-pressed="false">Лишний вызов</button><button type="button" aria-pressed="false">Всё совпало</button></div><div aria-live="polite"><div class="pane" >
+    <div class="stats"><div>Тестов прошло<strong>1</strong></div><div>Исходов подтверждено<strong class="red">1/2</strong></div></div>
+    <div class="scroll"><table><thead><tr><th>Кто победил</th><th>Ожидали вызовов</th><th>Зафиксировали</th></tr></thead>
+    <tbody><tr><td>Отмена</td><td>0</td><td>0</td></tr><tr><td>Отправка</td><td>1</td><td>нет теста</td></tr></tbody></table></div>
+    <p>Для победы отправки нет ни результата теста, ни измерений. Повтор отмены этот пробел не закроет.</p><details><summary>Посмотреть SDD-OBS и результат сверки</summary><pre>[
+  {
+    &quot;case&quot;: &quot;case-race[действие=отмена]&quot;,
+    &quot;test&quot;: &quot;Race(отмена)&quot;,
+    &quot;first&quot;: &quot;отмена&quot;,
+    &quot;reply&quot;: &quot;отменено&quot;,
+    &quot;stored&quot;: &quot;отменено&quot;,
+    &quot;providerCalls&quot;: 0
+  }
+]</pre><div class="raw">case-race[действие=отправка] · Race · не проверен · first ожидалось отправка · reply ожидалось уже отправлено · stored ожидалось отправлено · providerCalls ожидалось 1</div></details></div><div class="pane" hidden>
+    <div class="stats"><div>Тестов прошло<strong>2</strong></div><div>Исходов подтверждено<strong class="red">1/2</strong></div></div>
+    <div class="scroll"><table><thead><tr><th>Кто победил</th><th>Ожидали вызовов</th><th>Зафиксировали</th></tr></thead>
+    <tbody><tr><td>Отмена</td><td>0</td><td>нет поля</td></tr><tr><td>Отправка</td><td>1</td><td>1</td></tr></tbody></table></div>
+    <p>Оба теста прошли. В первом наблюдении поле providerCalls отсутствует. По записи нельзя узнать, вызывал ли сервис API провайдера.</p><details><summary>Посмотреть SDD-OBS и результат сверки</summary><pre>[
+  {
+    &quot;case&quot;: &quot;case-race[действие=отмена]&quot;,
+    &quot;test&quot;: &quot;Race(отмена)&quot;,
+    &quot;first&quot;: &quot;отмена&quot;,
+    &quot;reply&quot;: &quot;отменено&quot;,
+    &quot;stored&quot;: &quot;отменено&quot;
+  },
+  {
+    &quot;case&quot;: &quot;case-race[действие=отправка]&quot;,
+    &quot;test&quot;: &quot;Race(отправка)&quot;,
+    &quot;first&quot;: &quot;отправка&quot;,
+    &quot;reply&quot;: &quot;уже отправлено&quot;,
+    &quot;stored&quot;: &quot;отправлено&quot;,
+    &quot;providerCalls&quot;: 1
+  }
+]</pre><div class="raw">case-race[действие=отмена] · не проверен · providerCalls ожидалось 0</div></details></div><div class="pane" hidden>
+    <div class="stats"><div>Тестов прошло<strong>2</strong></div><div>Исходов подтверждено<strong class="red">1/2</strong></div></div>
+    <div class="scroll"><table><thead><tr><th>Кто победил</th><th>Ожидали вызовов</th><th>Зафиксировали</th></tr></thead>
+    <tbody><tr><td>Отмена</td><td>0</td><td>1</td></tr><tr><td>Отправка</td><td>1</td><td>1</td></tr></tbody></table></div>
+    <p>Оба теста прошли. Счётчик при отмене равен 1, хотя в плане стоит 0. Записанные данные опровергают требование.</p><details><summary>Посмотреть SDD-OBS и результат сверки</summary><pre>[
+  {
+    &quot;case&quot;: &quot;case-race[действие=отмена]&quot;,
+    &quot;test&quot;: &quot;Race(отмена)&quot;,
+    &quot;first&quot;: &quot;отмена&quot;,
+    &quot;reply&quot;: &quot;отменено&quot;,
+    &quot;stored&quot;: &quot;отменено&quot;,
+    &quot;providerCalls&quot;: 1
+  },
+  {
+    &quot;case&quot;: &quot;case-race[действие=отправка]&quot;,
+    &quot;test&quot;: &quot;Race(отправка)&quot;,
+    &quot;first&quot;: &quot;отправка&quot;,
+    &quot;reply&quot;: &quot;уже отправлено&quot;,
+    &quot;stored&quot;: &quot;отправлено&quot;,
+    &quot;providerCalls&quot;: 1
+  }
+]</pre><div class="raw">case-race[действие=отмена] · опровергнут · providerCalls ожидалось 0, получено 1 (example · Race(отмена))</div></details></div><div class="pane" hidden>
+    <div class="stats"><div>Тестов прошло<strong>2</strong></div><div>Исходов подтверждено<strong class="green">2/2</strong></div></div>
+    <div class="scroll"><table><thead><tr><th>Кто победил</th><th>Ожидали вызовов</th><th>Зафиксировали</th></tr></thead>
+    <tbody><tr><td>Отмена</td><td>0</td><td>0</td></tr><tr><td>Отправка</td><td>1</td><td>1</td></tr></tbody></table></div>
+    <p>Оба исхода подтверждены. Теперь рецензент проверяет, успел ли обработчик закончить работу до измерения.</p><details><summary>Посмотреть SDD-OBS и результат сверки</summary><pre>[
+  {
+    &quot;case&quot;: &quot;case-race[действие=отмена]&quot;,
+    &quot;test&quot;: &quot;Race(отмена)&quot;,
+    &quot;first&quot;: &quot;отмена&quot;,
+    &quot;reply&quot;: &quot;отменено&quot;,
+    &quot;stored&quot;: &quot;отменено&quot;,
+    &quot;providerCalls&quot;: 0
+  },
+  {
+    &quot;case&quot;: &quot;case-race[действие=отправка]&quot;,
+    &quot;test&quot;: &quot;Race(отправка)&quot;,
+    &quot;first&quot;: &quot;отправка&quot;,
+    &quot;reply&quot;: &quot;уже отправлено&quot;,
+    &quot;stored&quot;: &quot;отправлено&quot;,
+    &quot;providerCalls&quot;: 1
+  }
+]</pre><div class="raw">Замечаний нет</div></details></div></div></div>
+<p>Сравните три последних варианта. В каждом оба теста зелёные, а выводы различаются. Допустим, тест честно записал ноль вызовов. Успел ли обработчик к этому моменту дойти до отправки? Чтобы ответить, нужно разобраться в порядке событий.</p>
+</section><section id="time"><h2><i>06</i>Темпоральная логика</h2><p><strong>Темпоральная логика описывает, как правило действует во времени.</strong> Для отмены важно, что после ответа «отменено» отправка запрещена и в будущем. Для отправки важно, что обработка дойдёт до вызова провайдера. Пока обработчик стоит в очереди, ноль вызовов совместим с обоими исходами.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Где применяется</th>
+<th>Как агент уточняет проверку</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>sdd-spec</code></td>
+<td>Уточняет, какое событие определяет победителя и что после него обязательно или запрещено</td>
+</tr>
+<tr>
+<td><code>sdd-plan</code></td>
+<td>Выбирает, где приостановить обработчик и какого события дождаться перед измерением</td>
+</tr>
+<tr>
+<td><code>sdd-execute</code></td>
+<td>Реализует в тесте нужный порядок событий и собирает данные по одному уведомлению</td>
+</tr>
+<tr>
+<td><code>sdd-review</code></td>
+<td>Ищет другой порядок, при котором тест пройдёт, а правило нарушится</td>
+</tr>
+</tbody>
+</table></div>
+<p>Предположим, обработчик успел прочитать старый статус. На шаге 3 обе реализации выглядят исправными.</p>
+<div class="lab" data-widget><h3>Когда видно ошибку?</h3><p>Проследите, что происходит с одним уведомлением в двух версиях кода.</p><div class="switch"><button type="button" aria-pressed="true">1 · Чтение</button><button type="button" aria-pressed="false">2 · Отмена</button><button type="button" aria-pressed="false">3 · Ответ API</button><button type="button" aria-pressed="false">4 · Продолжение</button><button type="button" aria-pressed="false">5 · Завершение</button></div><div aria-live="polite"><div class="pane" ><div class="compare"><div><strong>Правильная реализация</strong>Обработчик прочитал «ожидает».</div><div class=""><strong>Реализация с ошибкой</strong>Обработчик прочитал «ожидает».</div></div><p>Обе реализации видят старый статус. Здесь тест может приостановить обработчик.</p></div><div class="pane" hidden><div class="compare"><div><strong>Правильная реализация</strong>В БД записано «отменено».</div><div class=""><strong>Реализация с ошибкой</strong>В БД записано «отменено».</div></div><p>Пользователь успел первым. Обработчик ещё не продолжил работу.</p></div><div class="pane" hidden><div class="compare"><div><strong>Правильная реализация</strong>Ответ «отменено». Вызовов 0.</div><div class=""><strong>Реализация с ошибкой</strong>Ответ «отменено». Вызовов 0.</div></div><p>Проверка сейчас пройдёт в обоих случаях. Ошибка проявится, только когда обработчик продолжит работу.</p></div><div class="pane" hidden><div class="compare"><div><strong>Правильная реализация</strong>Статус перепроверен.</div><div class="warn"><strong>Реализация с ошибкой</strong>Взят старый статус «ожидает».</div></div><p>Порядок событий один и тот же. Решения отличаются из-за устаревших данных.</p></div><div class="pane" hidden><div class="compare"><div><strong>Правильная реализация</strong>Вызовов 0. Отмена соблюдена.</div><div class="warn"><strong>Реализация с ошибкой</strong>Вызовов 1. Уведомление отправлено.</div></div><p>Теперь счётчик позволяет отличить корректную отмену от ошибки.</p></div></div></div>
+<p>Чтобы воспроизвести ошибку надёжно, тест ставит обработчик на паузу после чтения статуса, ждёт фиксации отмены, затем разрешает обработчику продолжить. Счётчик проверяется после завершения обработки <strong>того же уведомления</strong>. Если возможна отложенная повторная попытка, её тоже нужно выполнить или явно ограничить вывод первым запуском.</p>
+<p>Обратный сценарий служит контролем. Когда отправка выигрывает, наблюдатель должен зарегистрировать один вызов. Если счётчик вообще не подключили, этот тест упадёт.</p>
+<p>Другой пример — возврат денег. Проверка баланса <code>100 → 100</code> пропустит реализацию, которая ничего не списала. Три измерения <code>100 → 80 → 100</code> различают пропущенную оплату и реальный возврат. Подробнее о выборе точек наблюдения — в <a href="temporal-logic.md">12 правилах темпоральной логики</a>.</p>
+</section><section id="tests"><h2><i>07</i>Как проверяют сами тесты</h2><p>Исполнитель работает короткими циклами TDD. Дополнительные проверки зависят от риска. У каждого приёма своя задача.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Приём</th>
+<th>Как работает</th>
+<th>Какую ошибку обнаруживает</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>TDD</td>
+<td>Воспроизвести ошибку падающим тестом (RED), проверить причину, исправить код и получить успех (GREEN). Связанные примеры одного правила можно пройти вместе</td>
+<td>Падение из-за лишнего обращения к провайдеру показывает, что тест видит дефект. Ошибка компиляции этого не доказывает</td>
+</tr>
+<tr>
+<td>Контрольная мутация</td>
+<td>В изолированной копии убрать проверку статуса. Сравнить успешный исходный прогон, ожидаемое падение и новый успех после восстановления</td>
+<td>Если тест всё ещё проходит, он мог проверять статус слишком рано или наблюдать другую операцию</td>
+</tr>
+<tr>
+<td>Независимый эталон</td>
+<td>Для сложного алгоритма сравнить результат с простым перебором на малых данных</td>
+<td>Оптимизированный расчёт оплаты отверг допустимый способ разделить одну стопку монет между двумя позициями</td>
+</tr>
+<tr>
+<td>Проверка производительности</td>
+<td>Оставить операцию прежней, увеличить объём посторонних данных и посчитать чтения, копирования, итерации. Отдельно измерить время и накладные расходы счётчиков</td>
+<td>Локальная операция незаметно обходит всю коллекцию, хотя время на маленькой выборке почти не изменилось</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Два направления проверки полноты</h3>
+<pre><code class="language-text">Трассировка      требование → сценарий → тест → результат
+Покрытие кода    изменение  → ветка    → какой тест сюда дошёл?
+</code></pre>
+<p>Допустим, сверка показала 2/2, но в коде появилась ещё ветка повторной доставки после сетевого сбоя. Исполнитель сопоставляет изменённые строки и ветви с отчётом инструмента покрытия проекта. Если ни один тест не дошёл до повтора, нужен дополнительный пример или явное описание остаточного риска. Само попадание в ветку тоже недостаточно — нужно проверить, что повтор не вызвал вторую отправку.</p>
+</section><section id="version"><h2><i>08</i>Как результат связывается с версией кода</h2><p><code>capture-check.sh</code> запускает переданную ему команду тестирования и сохраняет каждую попытку отдельно.</p>
+<pre><code class="language-text">Снимок до запуска       Команда проекта       Снимок после
+    before.txt    →    тесты → output.log    →   after.txt
+          └────────────── result.md ───────────────┘
+                               ↓
+                integrity.tsv → capture-complete
+</code></pre>
+<ul>
+<li><strong>Версия.</strong> <code>snapshot.sh</code> записывает HEAD и отпечаток содержимого. В него входят изменения индекса Git, рабочей копии и новые файлы, видимые Git. Папка <code>.sdd/</code> исключена, поэтому сам лог не меняет снимок.</li>
+<li><strong>Полнота записи.</strong> В <code>result.md</code> попадают команда, время, задача, набор тестов и код завершения. <code>integrity.sh</code> записывает контрольные суммы файлов. Метка <code>capture-complete</code> появляется последней. Она есть и у корректно записанного падения.</li>
+<li><strong>Актуальность.</strong> Для зачёта снимки до и после должны совпасть с проверяемой версией. Если после теста изменили исходник или создали новый коммит, старый успех не подтверждает новую версию. При правке выбранного лога проверка контрольных сумм обнаружит расхождение.</li>
+</ul>
+<p>Внешняя БД, переменные окружения и игнорируемые файлы могут измениться при том же снимке Git. Исполнитель проверяет эти условия отдельно. Контрольные суммы помогают обнаружить порчу записи, но не удостоверяют её автора.</p>
+<h3>Что произойдёт при повторном запуске</h3>
+<p>Для обычной проверки используется фаза <code>check</code>. Намеренное падение TDD помечают как <code>red</code>, контрольное изменение — <code>mutation</code>. Эти запуски остаются для разбора и не засчитываются как успешная приёмка.</p>
+<p>На одной версии <code>trace.mjs</code> группирует запуски по задаче и набору тестов (<code>SDD_TASK</code> и <code>SDD_SUITE</code>). Внутри группы сопоставляет последний запуск с именами, встречавшимися ранее.</p>
+<pre><code class="language-text">Попытка 1    отмена ✗    отправка ✓    обнаружено падение
+Попытка 2    —           отправка ✓    упавший тест исчез из набора
+Попытка 3    отмена ✓    отправка ✓    оба исхода проверены снова
+</code></pre>
+<p>При смене фильтра сохраняют имя набора. Иначе получится другая группа. При смене версии агент по журналу проверяет, какие прежние падения ещё требуют повтора.</p>
+<h3>Зачем проверять чистый коммит</h3>
+<p>Обычно исполнитель создаёт локальный коммит с номером задачи. Если в том же файле есть чужие правки, он собирает свои фрагменты в отдельном индексе Git и сверяет итоговый diff. Если правки нельзя разделить, исполнитель останавливается.</p>
+<p>В общей рабочей копии тест может проходить за счёт чужой правки, которая осталась за пределами коммита. При таком риске исполнитель запускает сборку и затронутые тесты в чистой копии коммита. Важно проверить пути проекта. Абсолютный путь в команде сборки может вернуть проверку в исходный каталог.</p>
+</section><section id="review"><h2><i>09</i>Как устроено независимое ревью</h2><p>До первой правки <code>review-package.sh start</code> сохраняет базу задачи. После реализации <code>review-package.sh build</code> собирает пакет для рецензента. Для сравнения используются снимки рабочего дерева и индекса в локальном хранилище <code>review-store.git/</code>.</p>
+<pre><code class="language-text">База задачи ────────────► Первый пакет ────────► Пакет после исправления
+     │                         └── fix.patch ────────────┘
+     └─────────────────────── task.patch ────────────────┘
+</code></pre>
+<p><code>task.patch</code> показывает изменения файлов с начала задачи, <code>fix.patch</code> — с предыдущего выбранного пакета. Для индекса есть <code>index.patch</code> и <code>fix-index.patch</code>. Они помогают увидеть правку, которая осталась подготовленной к коммиту, хотя в рабочем файле её уже отменили. Секции могут пересекаться.</p>
+<p><code>check-state.sh</code> сверяет выбранные снимки, их целостность и связь с базой. При проверке пакета флаг <code>--current</code> дополнительно требует совпадения с текущей копией. Рецензент получает <code>review.diff</code>, задачу и отчёт исполнителя. Он проверяет код, выбирает собственный контрпример и объясняет последствия найденного дефекта.</p>
+<p>Например, рецензент замечает, что тест считывает счётчик сразу после ответа API. Он показывает последовательность, при которой оба теста зелёные, а отменённое сообщение всё-таки уходит. Исполнитель добавляет ожидание завершения обработчика, воспроизводит сбой и исправляет код. В следующем пакете по <code>fix.patch</code> видно, что изменилось в тесте и в обработчике. По <code>task.patch</code> можно проверить, что отправка по-прежнему работает, когда выигрывает гонку.</p>
+<p><strong>На задачу назначают одного независимого рецензента.</strong> После исправления рецензент проверяет прежние замечания и возможные регрессии. Когда все задачи собраны на общей версии, итоговую проверку проводят три независимых рецензента.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Направление</th>
+<th>Что проверит рецензент в нашем примере</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Поведение и требования</td>
+<td>Получит ли пользователь правильный ответ в обоих исходах?</td>
+</tr>
+<tr>
+<td>Интеграция и надёжность</td>
+<td>Сможет ли повторная доставка обойти проверку статуса?</td>
+</tr>
+<tr>
+<td>Достаточность проверок</td>
+<td>Работает ли счётчик до завершения обработки и упадёт ли тест при лишнем вызове?</td>
+</tr>
+</tbody>
+</table></div>
+<p>Координатор сводит результаты. Для приёмки нужны общая проверка на итоговой версии, подтверждение обязательств и закрытие блокирующих замечаний. Если обязательную проверку выполнить не удалось, координатор указывает это в отчёте и оставляет вопрос открытым.</p>
+</section><section id="files"><h2><i>10</i>Где хранятся результаты</h2><p>Пример структуры проекта для изменения <code>cancel</code>. Согласованные документы, исходники и тесты команда может добавить в Git. Подробные материалы исполнения остаются в локальной папке <code>.sdd/</code>.</p>
+<pre><code class="language-text">проект/
+├── GLOSSARY.md                 общий словарь, если понадобился
+├── docs/sdd/cancel/
+│   ├── spec.md                 правила и примеры
+│   └── plan.md                 задачи, тесты и критерии
+└── .sdd/cancel/
+    ├── progress.md             сводка, решения и открытые вопросы
+    ├── reports/                отчёты исполнителей и рецензентов
+    ├── checks/&lt;метка&gt;.&lt;ID&gt;/    одна попытка запуска
+    │   ├── result.md           команда и итог
+    │   ├── output.log          полный вывод, включая SDD-OBS
+    │   ├── before.txt          исходная версия
+    │   ├── after.txt           конечная версия
+    │   ├── integrity.tsv       контрольные суммы
+    │   └── capture-complete    признак завершённой записи
+    ├── tasks/T-001/
+    │   ├── baseline/           исходный снимок, план и выдержка задачи
+    │   ├── review.&lt;ID&gt;/        review.diff и отдельные патчи
+    │   └── last-review         указатель на последний собранный пакет
+    └── review-store.git/       Git-объекты снимков
+</code></pre>
+<p><code>init-state.sh</code> создаёт начальный журнал и каталоги. Затем записи в журнал вносит координатор. Если нужно понять, принято ли исправление, откройте заключение в <code>reports/</code>. Указатель <code>last-review</code> подтверждает только сборку пакета. В новом клоне проекта локальных результатов не будет.</p>
+<h3>Как агент продолжает работу без всей переписки</h3>
+<p>Сначала агент читает сводку в начале <code>progress.md</code> и сверяет версию проекта. По ID задачи он получает выдержку из плана, открытые замечания и нужные результаты. Субагенту по возможности передают чистый контекст с этими материалами. Подробности агент открывает адресно, например лог конкретной попытки или изменённый участок кода.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Команда помощника</th>
+<th>Что получает агент</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>trace.mjs plan PLAN</code></td>
+<td>Число требований и обязательств, ошибки связей до реализации</td>
+</tr>
+<tr>
+<td><code>trace.mjs task PLAN T-001</code></td>
+<td>Выдержку задачи и относящиеся к ней варианты с ожиданиями</td>
+</tr>
+<tr>
+<td><code>trace.mjs check PLAN T-001</code></td>
+<td>Итог сверки задачи с записанными результатами</td>
+</tr>
+<tr>
+<td><code>trace.mjs check PLAN</code></td>
+<td>Итог по всему изменению на текущей версии</td>
+</tr>
+</tbody>
+</table></div>
+<p>Здесь <code>PLAN</code> — путь к <code>plan.md</code>. Команды запускают через Node.js. Парсер обрабатывает весь план в памяти, поэтому агенту не нужно загружать полный перечень в чат. По умолчанию <code>check</code> показывает счётчики и до пяти проблем. Параметр <code>--details</code> раскрывает подробности.</p>
+</section><section id="sources"><h2><i>11</i>Где посмотреть реализацию</h2><ul>
+<li><strong>Четыре роли</strong> — <a href="skills/sdd-spec/SKILL.md">интервью и спецификация</a>, <a href="skills/sdd-plan/SKILL.md">планирование</a>, <a href="skills/sdd-execute/SKILL.md">координация</a>, <a href="skills/sdd-review/SKILL.md">ревью</a>.</li>
+<li><strong>Трассировка</strong> — <a href="skills/sdd-execute/scripts/obligations.mjs">разбор требований и плана</a>, <a href="skills/sdd-execute/scripts/evidence.mjs">извлечение результатов</a>, <a href="skills/sdd-execute/scripts/trace.mjs">сопоставление и сводка</a>, <a href="shared/references/trace.md">примеры команд</a>.</li>
+<li><strong>Работа с Git и логами</strong> — <a href="skills/sdd-execute/scripts/snapshot.sh">снимок версии</a>, <a href="skills/sdd-execute/scripts/capture-check.sh">запись запуска</a>, <a href="skills/sdd-execute/scripts/review-package.sh">сборка пакета</a>, <a href="skills/sdd-execute/scripts/check-state.sh">проверка состояния</a>.</li>
+<li><strong>Инженерные правила</strong> — <a href="shared/references/domains.md">выбор предметных материалов</a>, <a href="shared/references/testing.md">тестирование</a>, <a href="shared/references/coverage.md">анализ покрытия</a>, <a href="shared/references/review-protocol.md">критерии ревью</a>.</li>
+</ul>
+</section><a href="#top">↑ К началу</a></main></div>
+<script>
+for (const widget of document.querySelectorAll('[data-widget]')) {
+  const tabs=[...widget.querySelectorAll('button')], panes=[...widget.querySelectorAll('.pane')];
+  tabs.forEach((tab,i)=>tab.addEventListener('click',()=>{
+    panes.forEach((pane,j)=>{pane.hidden=i!==j;tabs[j].setAttribute('aria-pressed',String(i===j));});
+  }));
+}
+const ids=[...document.querySelectorAll('section')], nav=[...document.querySelectorAll('nav a')];
+function syncNav(){
+  const target=ids.filter(el=>el.getBoundingClientRect().top<=100).pop();
+  nav.forEach((a,i)=>{if(target===ids[i])a.setAttribute('aria-current','location');else a.removeAttribute('aria-current')});
+}
+window.addEventListener('scroll',syncNav,{passive:true});
+syncNav();
+</script></body></html>

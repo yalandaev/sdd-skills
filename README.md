@@ -1,6 +1,10 @@
 # SDD Skills
 
-Четыре скилла ведут изменение от идеи до независимой проверки. [Пример с отменой отправки](how-it-works.md) и [проверка порядка действий](temporal-logic.md) показывают, как отличить корректный результат от совпадения итоговых значений.
+Четыре скилла ведут изменение от идеи до независимой проверки.
+
+[Интерактивное руководство](how-it-works.html) · [Версия в Markdown](how-it-works.md) · [Темпоральная логика](temporal-logic.md)
+
+Откройте `how-it-works.html` из локальной копии репозитория в браузере. На примере отмены уведомления можно пошагово разобрать гонку двух операций и увидеть, как трассировка оценивает разные результаты тестов. Сервер не нужен.
 
 ## Как это работает
 
@@ -13,6 +17,12 @@
 
 [Сверка](shared/references/trace.md) читает файлы напрямую. Обычно достаточно имён тестов, для сложных эффектов план задаёт измерения. Вся матрица доступна по запросу. Сводка не заменяет проверку корректности сценария, внешних условий или ручных шагов.
 
+## Сравнение версий
+
+[Локальная телеметрия](shared/references/telemetry.md) показывает время до приёмки, входные токены вне кеша и долю задач, принятых с первого раза. В автономном HTML можно сравнить версии, разобрать затраты по ролям и посмотреть рост контекста одного запуска. Данные также доступны в CSV.
+
+Сбор включён по умолчанию в Git-проектах при работе с SDD. Разрешите обработчики плагина в клиенте. Для отчёта выполните из корня проекта `node "PLUGIN/shared/telemetry/index.mjs" report`, где `PLUGIN` — путь к плагину. Команда `disable` отключает сбор для текущего проекта, `enable` возвращает его. Для чтения баз клиентов нужен Node.js с `node:sqlite`. Агент не читает историю и не заполняет анкету.
+
 ## Установка
 
 ### Плагин для Codex и ZCode
@@ -23,7 +33,7 @@
 
 **ZCode:** открой Plugin Marketplace → Add → Add plugin marketplace, выбери корень этого репозитория через Choose directory. В разделе Personal установи и включи `sdd-skills`. ZCode читает корневой `marketplace.json` и `.zcode-plugin/plugin.json`. После обновления обнови источник marketplace и плагин; для текущего чата используй `/reload`.
 
-Для передачи пакета включи `skills/`, `shared/`, `plugin.json`, `.codex-plugin/`, `.zcode-plugin/`, `.agents/plugins/marketplace.json`, `marketplace.json`, `changelog.md`, `how-it-works.md`, `temporal-logic.md` и этот README. Сохраняй скрытые каталоги при копировании. Архив плагина распаковывается перед добавлением его каталога в клиент.
+Для передачи пакета включи `skills/`, `shared/`, `hooks/`, `plugin.json`, `.codex-plugin/`, `.zcode-plugin/`, `.agents/plugins/marketplace.json`, `marketplace.json`, `changelog.md`, `how-it-works.md`, `how-it-works.html`, `temporal-logic.md` и этот README. Сохраняй скрытые каталоги при копировании. Архив плагина распаковывается перед добавлением его каталога в клиент.
 
 `plugin.json` использует переносимый формат Agent Plugins; `.codex-plugin/plugin.json` содержит совместимый манифест и оформление Codex. Форматы: [OpenAI](https://developers.openai.com/plugins/build/plugins), [ZCode](https://zcode.z.ai/en/docs/plugin). Публикация в публичных каталогах — отдельный шаг.
 
@@ -43,7 +53,7 @@
 
 ## Разработка набора
 
-Быстрые проверки запускаются через `node --test tests/decisions.test.mjs tests/map.test.mjs tests/packages.test.mjs`. Интеграционные тесты используют одноразовые Git-репозитории. Запуск всей группы — `node --test tests/helpers.test.mjs`, выбор отдельных случаев — `node --test --test-name-pattern=trace tests/helpers.test.mjs`. Для установленной копии задайте SDD_PLUGIN_ROOT перед пакетным тестом. Сценарии для проверки поведения агентов находятся в [tests/scenarios.json](tests/scenarios.json).
+Быстрые проверки запускаются через `node --test tests/decisions.test.mjs tests/map.test.mjs tests/packages.test.mjs tests/telemetry.test.mjs`. Интеграционные тесты используют одноразовые Git-репозитории. Запуск всей группы — `node --test tests/helpers.test.mjs`, выбор отдельных случаев — `node --test --test-name-pattern=trace tests/helpers.test.mjs`. Для установленной копии задайте SDD_PLUGIN_ROOT перед пакетным тестом. Сценарии для проверки поведения агентов находятся в [tests/scenarios.json](tests/scenarios.json).
 
 [История изменений](changelog.md) · [общие правила](shared/references/process.md) · [протокол ревью](shared/references/review-protocol.md)
 

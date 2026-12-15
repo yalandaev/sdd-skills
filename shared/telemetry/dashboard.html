@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>SDD · Сравнение запусков</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f7f3;color:#193733;font:16px/1.5 "Segoe UI",sans-serif}main{max-width:1180px;margin:auto;padding:35px 24px 80px}
+header,nav,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{justify-content:space-between}
+header b,small{font:600 14px/1.5 Consolas,monospace;color:#12695d}h1{font-size:clamp(30px,5vw,47px);letter-spacing:-.04em;margin:8px 0 22px;line-height:1.13}
+a{color:#106459;text-underline-offset:3px}section,.panel{background:white;border:1px solid #d6e0d9;border-radius:14px;padding:22px;margin-top:16px;min-width:0}
+h2,h3{line-height:1.2;margin:0 0 14px}h2{font-size:25px;letter-spacing:-.025em}p{margin:8px 0 16px}
+button,select,input{font:inherit;border:1px solid #b9cec6;background:#fff;border-radius:7px;padding:8px 11px;color:#1b4e47;max-width:100%}button{cursor:pointer;font-weight:600}
+button[aria-pressed=true]{background:#075e53;color:#fff;border-color:#075e53}
+button:hover,a:hover{box-shadow:0 0 0 2px #c0ddd5}nav{margin:15px 0}
+label{flex:1;min-width:125px;font-size:14px;color:#485e5c}select,input{display:block;width:100%;margin-top:5px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:14px 0}
+.cards div{padding:14px;border-radius:9px;background:#edf5ee;font-size:14px;color:#365652}
+.cards b{display:block;color:#086654;font-variant-numeric:tabular-nums;font-size:25px;overflow-wrap:anywhere}
+.note{font-size:14px;color:#476360;overflow-wrap:anywhere}.warn{background:#fff2df;padding:12px;border-radius:8px;color:#854117}
+.scroll{overflow:auto}table{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:tabular-nums}
+th,td{text-align:right;border-bottom:1px solid #e4eae6;padding:10px 12px;white-space:nowrap}th:first-child,td:first-child{text-align:left}
+th{background:#ecf3f0;color:#365850;font-size:14px}.pairset{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px;margin-top:18px}
+.pairset>div{border:1px solid #d6e0d9;background:#fff;border-radius:12px;padding:14px 18px;font-size:15px}
+.pairset .bar{grid-template-columns:18px 1fr 85px}.pairset .bar:first-of-type b{background:#7c948f}.pairset .bar em{font-weight:600;white-space:nowrap}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+svg{display:block;width:100%;max-height:300px;overflow:visible}svg text{font:14px 'Segoe UI';fill:#3e5754}
+.gantt,.bar{display:grid;grid-template-columns:minmax(90px,31%) 1fr minmax(64px,18%);gap:10px;align-items:center;font-size:14px;margin:9px 0}
+.gantt i,.bar i{display:block;background:#e1ece7;height:15px;border-radius:4px;position:relative}
+.gantt i b,.bar i b{position:absolute;height:100%;border-radius:3px;background:#27796f;min-width:1px}
+.gantt em,.bar em{text-align:right;font-style:normal}.bar span,.gantt span{overflow-wrap:anywhere}
+[hidden]{display:none!important}.compact{max-width:195px}
+@media(max-width:720px){main{padding:19px 12px 50px}.grid{grid-template-columns:1fr}section,.panel{padding:14px}button{font-size:14px;padding:8px}nav{gap:6px}.cards{grid-template-columns:1fr 1fr}.cards b{font-size:20px}}
+</style></head>
+<body><main>
+<header><b>SDD SKILLS / ЛОКАЛЬНЫЙ ОТЧЁТ</b><div class="row"><a href="roles.csv">Попытки CSV</a><a href="requests.csv">Запросы CSV</a></div></header>
+<h1>Как меняется работа агентов</h1>
+<div id="empty" class="panel" hidden>Пока нет привязанных попыток. Выполните задачу SDD в этом проекте или импортируйте сохранённую сессию.</div>
+<div id="main">
+<div class="row panel" id="filters"></div>
+<nav id="tabs"><button>Сравнение</button><button>Причины различий</button><button>Один запуск</button></nav>
+<div class="panel" id="compare"><div class="row"><label class="compact">Сравниваем<select id="mode"><option>Версии</option><option>Периоды</option></select></label><div class="row" id="versions"></div><div class="row" id="periods" hidden></div></div></div>
+<div class="panel" id="runs" hidden><div class="row"><label>Запуск<select id="run"></select></label><label>Попытка роли<select id="attempt"></select></label></div></div>
+<div id="output"></div>
+<p class="note">Время указано в UTC. Прочерк означает отсутствие измерения. Объём вывода инструментов не равен числу входных токенов. Наблюдаемая разница может зависеть от состава задач.</p>
+</div></main>
+<script>
+/*ANALYSIS*/
+const data=/*RECORDS*/;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'—').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const n=v=>Number.isFinite(v)?v.toLocaleString('ru-RU',{maximumFractionDigits:1}):'—';
+const sec=v=>Number.isFinite(v)?n(v/1000)+' с':'—';
+const date=t=>new Date(t).toISOString().slice(0,10);
+const unique=a=>[...new Set(a)];
+const div=(title,s)=>'<section><h2>'+esc(title)+'</h2>'+s+'</section>';
+const note=s=>'<p class="note">'+esc(s)+'</p>';
+const cards=items=>'<div class="cards">'+items.map(([l,v])=>'<div>'+esc(l)+'<b>'+esc(v)+'</b></div>').join('')+'</div>';
+function table(labels,rows){
+ const line=(list,tag)=>'<tr>'+list.map(x=>'<'+tag+'>'+esc(x)+'</'+tag+'>').join('')+'</tr>';
+ return '<div class="scroll"><table><thead>'+line(labels,'th')+'</thead><tbody>'+rows.map(r=>line(r,'td')).join('')+'</tbody></table></div>';
+}
+const roleNames={worker:'Исполнитель',spec:'Автор спецификации',plan:'Автор плана',review:'Рецензент',fix:'Исправление',coordinator:'Координатор'};
+const version=r=>r.version+' · '+r.revision.slice(0,7);
+const fields={change:'Изменение',client:'Среда',model:'Модель',role:'Роль',task:'Задача',lens:'Линза',effort:'Рассуждения'};
+const cats={sdd:'Обслуживание SDD',code:'Код',instructions:'Инструкции',docs:'Документы',testCode:'Код тестов',search:'Поиск',tests:'Проверки',logs:'Логи',other:'Прочее',write:'Правки',build:'Сборка',external:'Внешние источники',git:'Git'};
+const field=(id,title,items,any=false)=>'<label>'+esc(title)+'<select id="'+id+'">'+(any?'<option value="">Все</option>':'')+items.map(([k,v])=>'<option value="'+esc(k)+'">'+esc(v)+'</option>').join('')+'</select></label>';
+const display=r=>[r.task,roleNames[r.role],r.lens,'№'+r.attempt].filter(Boolean).join(' · ');
+const versions=unique(data.map(version));
+let tab=0;
+function filtered(){
+ return data.filter(r=>Object.keys(fields).every(k=>!$(k).value||$(k).value===String(r[k])));
+}
+function compare(list,i){
+ if($('mode').selectedIndex===0)return list.filter(r=>version(r)===$('v'+i).value);
+ return list.filter(r=>date(r.start)>=$('from'+i).value&&date(r.start)<=$('to'+i).value);
+}
+function buildGroup(list,i){
+ // A task crossing midnight belongs to the group in which it started.
+ const byTask=group(data.filter(r=>r.task),r=>r.run+'/'+r.task);
+ const keys=new Set(filtered().map(r=>r.run+'/'+r.task));
+ const scope=[...byTask].filter(([key,rows])=>keys.has(key)&&compare([rows[0]],i).length).flatMap(([,rows])=>rows);
+ return {roles:list,items:tasks(scope),runs:unique(list.map(x=>x.run)).length};
+}
+function summary(groups){
+ const pairs=groups.map(g=>g.items);
+ const rows=[];
+ for(const [key,label,unit] of [['duration','До приёмки','с'],['net','Без подтверждённых пауз','с'],['cost','Некешированный вход',''],['rounds','Раундов ревью',''],['issues','Блокеры на задачу',''],['regressions','Регрессии на задачу','']]){
+  const values=pairs.map(arr=>arr.map(x=>x[key]).filter(Number.isFinite).map(v=>v/(unit?1000:1)));
+  const med=values.map(v=>percentile(v));
+  rows.push([label+(unit?', '+unit:''),...values.map((v,i)=>n(med[i])+' / '+n(percentile(v,.9))+'  ('+v.length+')'),med.every(Number.isFinite)?n(med[1]-med[0]):'—']);
+ }
+ const passes=pairs.map(a=>a.map(x=>x.first).filter(Number.isFinite)), rates=passes.map(a=>a.length?a.reduce((s,n)=>s+n,0)/a.length*100:null);
+ rows.unshift(['Приняты с первого раза',...passes.map((a,i)=>a.length?n(rates[i])+'% ('+a.filter(Boolean).length+'/'+a.length+')':'—'),rates.every(Number.isFinite)?n(rates[1]-rates[0])+' п.п.':'—']);
+ const counts=[['Задачи',()=>true],['Принятые',x=>x.accepted],['Незавершённые',x=>!x.accepted],['Заблокированные',x=>x.status==='blocked'],['Проверка не завершена',x=>x.incomplete]];
+ let s=div('Итоги задач',note('Медиана / P90 (число измерений). Разница по медианам. Задача относится к периоду её старта. Учтены все роли и исправления, даже если работа продолжалась на следующий день.')+table(['Показатель','А','Б','Б − А'],rows)+table(['Состав выборки','А','Б'],counts.map(([l,test])=>[l,...pairs.map(a=>a.filter(test).length)])));
+ const metrics=[['Длительность роли','duration_ms',sec],['До первой правки','time_to_first_edit_ms',sec],['Вход при старте','context_start'],['Вход до правки','context_before_first_edit'],['Пиковый вход','context_peak'],['Вход вне кеша','uncached_input_tokens'],['Выход','output_tokens'],['Вызовы инструментов','tool_calls'],['Объём вывода, байт','tool_bytes'],['Затраты на SDD','overhead',sec]];
+ s+=div('Выбранные роли',note('В таблице показаны только подходящие под фильтр попытки. В скобках указано число доступных измерений.')+table(['Медиана','А','Б'],metrics.map(([l,k,f=n])=>[l,...groups.map(g=>{const a=g.roles.map(x=>k==='overhead'?x.overhead?.ms:x[k]).filter(Number.isFinite);return f(percentile(a))+' ('+a.length+')'})])));
+ s+=div('Сопоставимость',table(['Показатель','А','Б'],[['Запусков',...groups.map(g=>g.runs)],['Попыток',...groups.map(g=>g.roles.length)],...['obligations','files','added','removed'].map((k,i)=>[['Обязательства','Файлы','Строк добавлено','Строк удалено'][i],...pairs.map(a=>n(percentile(a.map(x=>x.scale?.[k]))))])]));
+ const main=[['До приёмки, с',pairs.map(a=>{const m=percentile(a.map(x=>x.duration));return m==null?null:m/1000})],
+ ['Вход вне кеша',pairs.map(a=>percentile(a.map(x=>x.cost)))],['Приёмка с первого раза, %',rates]];
+ const charts=main.map(([title,values])=>'<div><b>'+title+'</b>'+bars([['А',values[0]],['Б',values[1]]])+'</div>').join('');
+ return '<div class="pairset">'+charts+'</div>'+s;
+}
+function bars(values){
+ const max=Math.max(1,...values.map(x=>x[1]||0));
+ return values.map(([label,value])=>'<div class="bar"><span>'+esc(label)+'</span><i><b style="width:'+((value??0)/max*100)+'%;min-width:0"></b></i><em>'+n(value)+'</em></div>').join('');
+}
+function details(g,name){
+ const roles=g.roles,cat=unique(roles.flatMap(x=>Object.keys(x.categories)));
+ const total=(key)=>sumKnown(roles.filter(r=>r.categories[key]),r=>r.categories[key].bytes);
+ const mats=new Map();
+ for(const x of roles.flatMap(r=>r.sources)){
+  const item=mats.get(x.key)??{label:x.label||((cats[x.category]||'Прочее')+' '+x.key.slice(0,6)),bytes:0};
+  item.bytes+=x.bytes;mats.set(x.key,item);
+ }
+ const perRole=group(roles,r=>r.role);
+ const reads=new Map();
+ for(const x of roles.flatMap(r=>r.reads).filter(x=>x.repeated)){
+  const label=x.label||((cats[x.category]||'Прочее')+' '+x.key.slice(0,6));
+  reads.set(label,(reads.get(label)||0)+x.repeated);
+ }
+ return div('Группа '+name,note(roles.length+' попыток. Суммы зависят от размера выборки.')+'<h3>Входные токены по ролям</h3>'+bars([...perRole].map(([k,v])=>[roleNames[k],sumKnown(v,x=>x.input_tokens)]))+
+ '<h3>Вывод по категориям, байт</h3>'+bars(cat.map(k=>[cats[k],total(k)]).sort((a,b)=>b[1]-a[1]))+
+ '<h3>Крупнейшие источники, байт</h3>'+bars([...mats.values()].sort((a,b)=>b.bytes-a.bytes).slice(0,5).map(x=>[x.label,x.bytes]))+
+ '<h3>Повторные чтения · оценка</h3>'+(reads.size?bars([...reads].sort((a,b)=>b[1]-a[1]).slice(0,5)):note('Повторов с совпавшими результатами не найдено.'))+
+ '<h3>Этапы · оценка</h3>'+table(['Этап','Запросы','Вход','Выход'],unique(roles.flatMap(x=>Object.keys(x.phases))).map(k=>[roleNames[k]||({preparation:'Подготовка',implementation:'Реализация',checks:'Проверки',compaction:'Сжатие'})[k]||k,...['calls','input','output'].map(m=>n(sumKnown(roles.filter(x=>x.phases[k]),r=>r.phases[k][m])))]))+
+ '<h3>Проверки и повторы</h3>'+table(['Измерение','Сумма'],[['Проверок','runs'],['Падений','failed'],['Мутаций','mutations'],['Повторных запусков','repeats']].map(([l,k])=>[l,n(sumKnown(roles.filter(x=>x.checks),x=>x.checks[k]))]).concat([['Повторные чтения',n(sumKnown(roles,r=>r.repeat_reads??0))],['Вызовы SDD',n(sumKnown(roles,r=>r.overhead?.calls??0))]])));
+}
+
+function timeline(rows,r){
+ if(!r)return note('Нет измерений по этим условиям.');
+ const a=Math.min(...rows.map(x=>x.start)),b=Math.max(...rows.map(x=>x.end)),w=Math.max(b-a,1);
+ const stat=times(rows);
+ const gantt=rows.map(x=>'<div class="gantt"><span>'+esc(display(x))+'</span><i>'+x.intervals.map(([m,v])=>'<b style="left:'+100*(x.start+m-a)/w+'%;width:'+100*(v-m)/w+'%"></b>').join('')+'</i><em>'+sec(x.active_ms)+'</em></div>').join('');
+ const xx=t=>65+790*t/Math.max(r.duration_ms,1),yy=y=>234-y/Math.max(1,r.context_peak)*206;
+ const points=r.series.filter(x=>x[1]!=null);
+ const markers=[...r.compactions.map(x=>[x,'Сжатие','#a54e12']),[r.edit?.at,'Правка','#ad4858'],[r.test?.at,'Проверка','#5567ab']].filter(v=>v[0]!=null);
+ const chart='<svg role="img" aria-label="Контекст по времени" viewBox="0 0 890 265">'+[0,.5,1].map(m=>'<text x="0" y="'+yy(m*r.context_peak)+'">'+n(m*r.context_peak)+'</text><path stroke="#d4e2dc" d="M65 '+yy(m*r.context_peak)+' H860"/>').join('')+
+ '<polyline fill="none" stroke="#086654" stroke-width="2.6" points="'+points.map(x=>xx(x[0])+','+yy(x[1])).join(' ')+'"/>'+
+ points.map(x=>'<circle cx="'+xx(x[0])+'" cy="'+yy(x[1])+'" r="3" fill="#086654"><title>'+sec(x[0])+' · '+n(x[1])+'</title></circle>').join('')+
+ markers.map(([t,l,c])=>'<path stroke="'+c+'" stroke-dasharray="4" stroke-width="2" d="M'+xx(t)+' 16 V235"><title>'+l+' · '+sec(t)+'</title></path>').join('')+
+ '<text x="65" y="258">0 с</text><text x="858" text-anchor="end" y="258">'+sec(r.duration_ms)+'</text></svg>';
+ return div('Контекст · '+display(r),note((r.model||'Модель неизвестна')+' · '+r.client+' · '+version(r)+' · '+new Date(r.start).toISOString())+
+ cards([['Начальный вход',n(r.context_start)],['Пик',n(r.context_peak)],['До правки',n(r.context_before_first_edit)],['Сжатия',r.compactions.length],['Вход вне кеша',n(r.uncached_input_tokens)]])+
+ (points.length?chart:note('Счётчики недоступны.'))+note(markers.map(([t,l])=>l+' '+sec(t)).join(' · '))+
+ (r.compression?.length?table(['Сжатие','Вход до','Вход после'],r.compression.map(([at,x,y])=>[sec(at),n(x),n(y)])):'')+
+ note('Привязка первой правки — '+({measured:'по ID инструмента',estimated:'оценка по времени',unknown:'нет данных','n/a':'неприменимо'})[r.quality.edit]+'. Пропуски — '+(r.gaps.join(', ')||'нет отмеченных')+'.'))+
+ div('Временная шкала всех ролей',cards([['Прошло',sec(b-a)],['Время агентов',sec(stat.agent_ms)],['Одновременно в среднем',n(stat.parallel)],['Пик',n(stat.peak)]])+gantt+note('Полосы показывают интервалы наблюдаемых ходов. Время ожидания внутри хода может входить в эти интервалы.'));
+}
+function setOptions(id,items){
+ const old=$(id).value;$(id).replaceChildren(...items.map(([k,v])=>new Option(v,k)));
+ if(items.some(([k])=>k===old))$(id).value=old;
+}
+function render(){
+ const list=filtered();
+ $('tabs').querySelectorAll('button').forEach((el,i)=>el.setAttribute('aria-pressed',String(i===tab)));
+ $('compare').hidden=tab===2;$('runs').hidden=tab!==2;
+ $('periods').hidden=$('mode').selectedIndex===0;$('versions').hidden=!$('periods').hidden;
+ if(!list.length){$('output').innerHTML=div('Пустая выборка',note('Измените фильтры.'));return}
+ if(tab===2){
+  setOptions('run',[...group(list,r=>r.run)].map(([k,a])=>[k,date(a[0].start)+' · '+a[0].change+' · '+k.slice(0,7)]));
+  const subset=list.filter(x=>x.run===$('run').value);
+  setOptions('attempt',subset.map(x=>[x.id,display(x)]));
+  $('output').innerHTML=timeline(data.filter(x=>x.run===$('run').value),subset.find(x=>x.id===$('attempt').value));
+  return;
+ }
+ const g=[0,1].map(i=>buildGroup(compare(list,i),i));
+ const signature=xs=>unique(xs.map(r=>[r.project,r.model,r.client,r.role,r.task,r.scale?.plan,r.scale?.base].join('|'))).sort().join(';');
+ const warn=!g[0].roles.length||!g[1].roles.length?'Для одной из групп нет наблюдений.':g[0].roles.some(r=>g[1].roles.includes(r))?'Выборки пересекаются. Выберите другую версию или непересекающиеся периоды.':signature(g[0].roles)!==signature(g[1].roles)?'Различается состав групп, план или базовая версия. Проверьте сопоставимость.':'';
+ $('output').innerHTML=(warn?'<p class="warn">'+warn+'</p>':'')+(tab===0?summary(g):'<div class="grid">'+details(g[0],'А')+details(g[1],'Б')+'</div>');
+}
+$('empty').hidden=!!data.length;$('main').hidden=!data.length;
+if(data.length){
+ data.sort((a,b)=>a.start-b.start);
+ $('filters').innerHTML=Object.entries(fields).map(([k,label])=>field(k,label,unique(data.map(r=>r[k]).filter(Boolean)).map(x=>[x,k==='role'?roleNames[x]:x]),true)).join('');
+ $('versions').innerHTML=[0,1].map(i=>field('v'+i,i?'Б':'А',versions.map(x=>[x,x]))).join('');
+ $('v1').selectedIndex=versions.length-1;
+ const dates=unique(data.map(r=>date(r.start)));
+ $('periods').innerHTML=[0,1].map(i=>'<label>'+(i?'Б':'А')+' с<input type="date" id="from'+i+'" value="'+dates[i?Math.floor(dates.length/2):0]+'"></label><label>по<input type="date" id="to'+i+'" value="'+dates[i?dates.length-1:Math.max(0,Math.floor(dates.length/2)-1)]+'"></label>').join('');
+ $('tabs').querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{tab=i;render()});
+ $('main').addEventListener('change',render);
+ if(versions.length===1)$('mode').selectedIndex=1;
+ render();
+}
+</script></body></html>
