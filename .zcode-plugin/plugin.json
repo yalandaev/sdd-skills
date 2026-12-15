@@ -3,5 +3,36 @@
   "version": "1.5.0",
   "description": "SDD на русском: спецификация, технический план, реализация и ревью.",
   "skills": "./skills/",
-  "keywords": ["sdd", "specification", "planning", "implementation", "review"]
+  "keywords": [
+    "sdd",
+    "specification",
+    "planning",
+    "implementation",
+    "review"
+  ],
+  "mcpServers": {
+    "sdd-map": {
+      "type": "stdio",
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/skills/sdd-spec/scripts/map.mjs",
+        "mcp-demo"
+      ],
+      "command": "node"
+    }
+  },
+  "ui": {
+    "surfaces": [
+      {
+        "icon": "file-text",
+        "server": "sdd-map",
+        "id": "sdd-map",
+        "resourceUri": "ui://sdd/map.html",
+        "title": {
+          "ru-RU": "Карта интервью",
+          "en-US": "SDD Interview Map"
+        },
+        "availability": "session"
+      }
+    ]
+  }
 }

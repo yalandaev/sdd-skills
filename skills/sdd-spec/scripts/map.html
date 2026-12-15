@@ -1,0 +1,104 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SDD · Карта интервью</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f7fa;color:#19253e;font:14px system-ui;display:grid;grid-template-rows:auto 1fr auto;height:100dvh}
+header,footer{padding:18px;background:white;box-shadow:0 0 12px #20365612;z-index:1}
+small{font:bold 11px monospace;letter-spacing:1px;color:#6251c7}h2{margin:5px 0;font-size:19px}
+button{font:inherit;color:inherit;background:white;border:1px solid #dfe3ed;border-radius:9px;padding:7px 11px;cursor:pointer}
+button:hover{background:#edf0ff}nav{float:right}main{overflow:auto;background:radial-gradient(#d7dce7 1px, transparent 1px) 0 0/17px 17px;cursor:grab}
+section{padding:18px;width:max-content;min-width:100%}article{margin-left:17px;border-left:1px solid #bec7dc;padding-left:17px}
+.row{display:flex;align-items:center;padding:5px 0;position:relative}
+article>.row:before{content:'';position:absolute;left:-18px;width:18px;border-top:1px solid #bec7dc}
+.node{border-left:4px solid var(--tone);text-align:left;width:245px;box-shadow:0 2px 4px #17254808}
+.node b{display:block;color:var(--tone);font-size:11px;margin-bottom:3px}
+.active{outline:2px solid #7161d3;background:#f2efff}footer{max-height:34vh;overflow:auto;overflow-wrap:anywhere}
+#info{color:#53617c;line-height:1.55}#step{margin-top:9px;color:#5940bc}
+</style>
+<header><nav><button id="minus">−</button> <button id="reset">100%</button> <button id="plus">+</button></nav>
+<small>SDD / INTERVIEW</small><h2>Карта решений</h2><div id="stats">Подключение…</div>
+<button hidden id="step">Демо · Ответить «Да» на Q7 →</button></header>
+<main><section></section></main>
+<footer><small id="status"></small><h2 id="title"></h2><div id="info"></div></footer>
+<script>
+const $=s=>document.querySelector(s),tree=$('section'),view=$('main')
+const labels={open:['Открыто','#58647c'],now:['Обсуждаем','#5845cf'],done:['Согласовано','#087958'],research:['Исследуем','#98469c'],wait:['Ждёт ответа','#66728a'],out:['Вне объёма','#737785'],review:['Пересмотр','#b65813']}
+let rows=[],selected,answered=false,scale=1,previous=''
+const folded=new Set()
+function render(){
+ const data=rows.map(r=>r.slice())
+ if(answered){
+   Object.assign(data.find(r=>r[0]==='Q7'),{3:'done',4:'Останавливаем оставшуюся отправку.'})
+   data.push(['Q8','Q7','Сообщения в очереди','now','Удаляем всё, что ещё не передано провайдеру?'],['Q9','Q7','Гонка с отправкой','wait','Зависит от Q8.'])
+ }
+ const current=data.find(r=>r[0]===selected)||data.find(r=>r[3]==='now')||data[0]
+ selected=current[0]
+ $('#stats').textContent=data.filter(r=>r[3]==='done').length+' согласовано  ·  '+data.filter(r=>r[3]==='now').length+' обсуждаем  ·  '+data.length+' всего'
+ $('#title').textContent=current[2]
+ $('#status').textContent=current[0]+' / '+labels[current[3]][0]
+ $('#info').textContent=current[4]
+ tree.replaceChildren()
+ function draw(parent,box){
+   for(const [id,p,name,state] of data.filter(r=>r[1]===parent)){
+     const row=document.createElement('div')
+     row.className='row'
+     const node=document.createElement('button')
+     node.className='node'+(id===selected?' active':'')
+     node.style.setProperty('--tone',labels[state][1])
+     const tag=document.createElement('b')
+     tag.textContent=(/^Q\d/.test(id)?id+' · ':'')+labels[state][0]
+     node.append(tag,name)
+     node.onclick=()=>{selected=id;render()}
+     row.append(node);box.append(row)
+     if(data.some(r=>r[1]===id)){
+       const toggle=document.createElement('button')
+       toggle.textContent=folded.has(id)?'+':'−'
+       toggle.onclick=()=>{folded.has(id)?folded.delete(id):folded.add(id);render()}
+       row.append(toggle)
+       if(!folded.has(id)){
+         const sub=document.createElement('article')
+         box.append(sub);draw(id,sub)
+       }
+     }
+   }
+ }
+ draw(null,tree)
+}
+function zoom(v){scale=Math.max(.5,Math.min(2,v));tree.style.zoom=scale;$('#reset').textContent=Math.round(scale*100)+'%'}
+$('#minus').onclick=()=>zoom(scale-.1)
+$('#plus').onclick=()=>zoom(scale+.1)
+$('#reset').onclick=()=>zoom(1)
+view.onpointerdown=e=>{
+ if(e.target.closest('button'))return
+ view.setPointerCapture(e.pointerId)
+ view.onpointermove=m=>view.scrollBy(-m.movementX,-m.movementY)
+}
+view.onlostpointercapture=()=>view.onpointermove=null
+$('#step').onclick=()=>{
+ answered=!answered;selected=answered?'Q8':'Q7'
+ $('#step').textContent=answered?'Начать демо заново':'Демо · Ответить «Да» на Q7 →'
+ render();$('.active').scrollIntoView({block:'nearest'})
+}
+function update(data){
+ const key=JSON.stringify(data)
+ if(key===previous)return
+ rows=data.rows;$('#step').hidden=!data.demo
+ render();previous=key
+}
+if(parent===window){
+ async function poll(){
+   try{update(await (await fetch('./data')).json())}
+   catch{previous='';$('#stats').textContent='Нет связи · показан последний снимок'}
+   setTimeout(poll,1500)
+ }
+ poll()
+}else{
+ const send=message=>parent.postMessage({jsonrpc:'2.0',...message},'*')
+ onmessage=e=>{
+   if(e.source!==parent)return
+   const m=e.data
+   if(m.id===1&&m.result)send({method:'ui/notifications/initialized',params:{}})
+   if(m.method==='ui/notifications/tool-result')update(m.params.structuredContent)
+ }
+ send({id:1,method:'ui/initialize',params:{appInfo:{name:'sdd-map',version:'0.1.0'},appCapabilities:{},protocolVersion:'2026-01-26'}})
+}
+</script></html>
