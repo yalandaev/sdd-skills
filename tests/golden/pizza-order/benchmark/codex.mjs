@@ -24,7 +24,7 @@ export function temporary(work){
   try{return work(cwd)}finally{rmdirSync(cwd)}
 }
 
-export function session(input,spawn=spawnSync,schema){
+export function session(input,spawn=spawnSync,schema,role){
   return temporary(cwd=>{
   const command=args.slice()
   const format=join(cwd,'format.json')
@@ -37,7 +37,7 @@ export function session(input,spawn=spawnSync,schema){
     }
     const env=Object.fromEntries(Object.entries(process.env).filter(([k])=>
       /^(path|systemroot|windir|comspec|pathext|home|userprofile|localappdata|appdata|lang|tmpdir|tmp|temp)$/i.test(k)))
-    return spawn('codex',command,{cwd,env,input,encoding:'utf8',timeout:240000,maxBuffer:4*1024*1024,windowsHide:true})
+    return spawn('codex',command,{cwd,env,input,encoding:'utf8',timeout:role==='spec/draft'?600_000:240_000,maxBuffer:4*1024*1024,windowsHide:true})
   }finally{
     if(written) unlinkSync(format)
   }

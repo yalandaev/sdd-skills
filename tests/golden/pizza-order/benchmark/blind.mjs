@@ -54,7 +54,7 @@ export function capture(execute=process.env.SDD_BENCH_PROFILE==='glm'?zSession:s
   function ask(role,input,schema){
     check(input)
     const start=Date.now()
-    const result=execute(input,undefined,schema)
+    const result=execute(input,undefined,schema,role)
     const end=Date.now()
     if((execute===zSession)!==result.stdout?.startsWith('ZCODE\n')) throw Error('Unexpected client')
     const {answer,thread,model,effort}=verify(result)

@@ -6,6 +6,13 @@ import {prepare} from './review.mjs'
 import {session} from './codex.mjs'
 import {controls,defects} from './suite.mjs'
 
+test('Only the Codex spec draft gets ten minutes',()=>{
+  for(const role of ['spec/draft','spec/summary','spec/questions','review/coordinator',undefined]){
+    const timeout=session('test',(_,__,options)=>options.timeout,undefined,role)
+    assert.equal(timeout,role==='spec/draft'?600_000:240_000)
+  }
+})
+
 const events=[
   {type:'thread.started',thread_id:'test'},
   {type:'item.completed',item:{type:'error',severity:'warning',message:'Code Mode is unavailable because code-mode host is disabled. Code mode will fail closed; test'}},
