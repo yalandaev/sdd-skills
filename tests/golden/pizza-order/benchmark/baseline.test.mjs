@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {mkdtempSync,writeFileSync,unlinkSync,rmdirSync} from 'node:fs'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
-import {publish,open,report,summary} from './baseline.mjs'
+import {publish,open,report,summary,schedule,saved,freeze} from './baseline.mjs'
 import {zVerify} from './zcode.mjs'
 import {evaluate} from './interview.mjs'
 import {score} from './suite.mjs'
@@ -32,7 +32,7 @@ test('Freeze nine synthetic results, compare snapshots and reject changes',t=>{
     model:'fixture',effort:'low',exhausted:false,
     score:task==='interview'?evaluate([],{coverage:[],unsupported:[]}):score(task,[])
   })))
-  const m={commit:'123456789',client:'test',label:'sample',suite:'v1'}
+  const m={commit:'123456789',client:'test',label:'sample',suite:'v1',repeats:3}
   assert.throws(()=>publish(m,dest,rows.slice(1)))
   assert.throws(()=>publish(m,dest,rows.map((r,i)=>i?r:{...r,model:'other'})))
   publish(m,dest,rows)
@@ -44,4 +44,34 @@ test('Freeze nine synthetic results, compare snapshots and reject changes',t=>{
   assert.throws(()=>publish(m,dest,rows))
   writeFileSync(join(dest,'runs.json'),'[]')
   assert.throws(()=>open(dest),/Snapshot changed/)
+})
+
+test('Freeze the first triplet from an older three-repeat series without changing it',t=>{
+  assert.deepEqual(schedule(),['interview-1','clean-1','full-1'])
+  assert.equal(schedule(2).length,6)
+  for(const n of [0,-1,1.5,NaN])assert.throws(()=>schedule(n))
+  const dir=mkdtempSync(join(tmpdir(),'saved-')),dest=join(dir,'snapshot')
+  const old={label:'old',client:'codex',profile:'astra',repeats:3,commit:'12345678',suite:'original'}
+  writeFileSync(join(dir,'manifest.json'),JSON.stringify(old))
+  for(const task of ['clean','full'])writeFileSync(join(dir,task+'-1.marks.json'),JSON.stringify({id:task,findings:[]}))
+  t.after(()=>{
+    for(const f of ['manifest.json','runs.json','report.md'])unlinkSync(join(dest,f))
+    for(const f of ['manifest.json','clean-1.marks.json','full-1.marks.json'])unlinkSync(join(dir,f))
+    rmdirSync(dest)
+    rmdirSync(dir)
+  })
+  const seen=[]
+  freeze(dir,saved(dir,'old','astra'),dest,(_,key)=>{
+    seen.push(key)
+    const task=key.split('-')[0],u={input:12,output:4,total:16,peak:12,ms:50}
+    return {task,id:task,model:'fixture',effort:'low',...(task==='interview'?
+      {usage:{spec:u},score:evaluate([],{coverage:[],unsupported:[]}),exhausted:false}:
+      {usage:{review:u},answer:'OK'})}
+  })
+  const a=open(dest)
+  assert.deepEqual(seen,schedule())
+  assert.equal(a.manifest.repeats,1)
+  assert.equal(a.manifest.commit,old.commit)
+  assert.deepEqual(saved(dir,'old','astra',3),old)
+  assert.match(report(a,{manifest:old,rows:[...a.rows,...a.rows,...a.rows]}),/различаются.*repeats/)
 })

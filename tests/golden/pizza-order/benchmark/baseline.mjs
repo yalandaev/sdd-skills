@@ -17,9 +17,30 @@ const cmd=(exe,args)=>execFileSync(exe,args,{cwd:root,encoding:'utf8',maxBuffer:
 const git=(...args)=>cmd('git',args)
 const key=k=>{assert(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,60}$/.test(k||''));return k}
 const target=(label,profile)=>join(root,'tests/golden/baselines',key(label),key(profile))
-const schedule=[1,2,3].flatMap(i=>['interview','clean','full'].map(s=>s+'-'+i))
+const tasks=['interview','clean','full']
+export function schedule(repeats=1){
+  assert(Number.isSafeInteger(repeats)&&repeats>0&&repeats<=100,'Expected --repeats 1..100')
+  return Array.from({length:repeats},(_,i)=>tasks.map(s=>s+'-'+(i+1))).flat()
+}
 
-function manifest(label,profile){
+export function saved(dir,label,profile,repeats=1){
+  const m=read(join(dir,'manifest.json'))
+  assert.equal(m.label,label)
+  assert.equal(m.profile,profile)
+  assert.equal(m.client,profile==='astra'?'codex':'zcode')
+  return {...m,repeats}
+}
+
+function status(dir,m){
+  return schedule(m.repeats).map(k=>{
+    if(!existsSync(join(dir,k+'.json')))return [k,'missing']
+    const row=result(dir,k,m)
+    if(row.answer&&!existsSync(join(dir,k+'.marks.json')))return [k,'needs marks',row.id]
+    return [k,'saved',row.id]
+  })
+}
+
+function manifest(label,profile,repeats){
   const client=profile==='astra'?'codex':'zcode'
   const paths=git('ls-files','tests/golden/pizza-order','shared/telemetry').split('\n')
   const fingerprint=files=>hash(JSON.stringify(files.map(p=>[p,hash(readFileSync(join(root,p),'utf8').replaceAll('\r\n','\n'))])))
@@ -27,7 +48,7 @@ function manifest(label,profile){
   return {label,profile,client,clientVersion:client==='codex'?cmd('codex',['--version']):cmd(process.execPath,[cli,'--version']),
     commit:git('rev-parse','HEAD'),version:read(join(root,'plugin.json')).version,
     skills:fingerprint(git('ls-files','skills','shared/references').split('\n')),
-    suite:fingerprint(paths.filter(p=>!p.endsWith('README.md'))),rounds:12,repeats:3}
+    suite:fingerprint(paths.filter(p=>!p.endsWith('README.md'))),rounds:12,repeats}
 }
 
 function result(dir,k,m){
@@ -55,10 +76,19 @@ function result(dir,k,m){
 function collect(dir,m){
   mkdirSync(dir,{recursive:true})
   const file=join(dir,'manifest.json')
-  if(existsSync(file))assert.deepEqual(read(file),m)
+  if(existsSync(file)){
+    const old=saved(dir,m.label,m.profile,m.repeats)
+    for(const k of ['version','skills','rounds','clientVersion'])assert.equal(old[k],m[k],k+' changed')
+    if(old.suite!==m.suite){
+      assert.match(old.commit,/^[a-f0-9]{40}$/)
+      const diff=git('diff','--name-only',old.commit,m.commit,'--','tests/golden/pizza-order','shared/telemetry')
+      assert(diff && diff.split('\n').every(p=>p.endsWith('/README.md')||
+        /^tests\/golden\/pizza-order\/benchmark\/baseline(\.test)?\.mjs$/.test(p)),'Benchmark changed')
+    }
+  }
   else write(file,m)
   let config
-  for(const k of schedule){
+  for(const k of schedule(m.repeats)){
     const p=join(dir,k+'.json')
     if(!existsSync(p)){
       console.log('Starting',k)
@@ -70,16 +100,16 @@ function collect(dir,m){
     const row=result(dir,k,m)
     config??=[row.model,row.effort]
     assert.deepEqual([row.model,row.effort],config,'Model changed')
-    if(row.answer) writeFileSync(join(dir,k+'.md'),row.answer)
+    const reportFile=join(dir,k+'.md')
+    if(row.answer&&!existsSync(reportFile)) writeFileSync(reportFile,row.answer,{flag:'wx'})
     console.log(k,row.model,row.effort,row.id)
   }
   console.log(dir)
 }
 
-function freeze(dir,m,dest){
-  assert.deepEqual(read(join(dir,'manifest.json')),m)
-  const rows=schedule.map(k=>{
-    const row=result(dir,k,m)
+export function freeze(dir,m,dest,resolveRow=result){
+  const rows=schedule(m.repeats).map(k=>{
+    const row=resolveRow(dir,k,m)
     if(row.answer){
       const {id,findings}=read(join(dir,k+'.marks.json'))
       assert.equal(id,row.id)
@@ -95,8 +125,9 @@ function freeze(dir,m,dest){
 
 export function publish(m,dest,rows){
   assert(!existsSync(dest),'Baseline already frozen')
-  assert.equal(rows.length,9)
-  assert.equal(new Set(rows.map(r=>r.id)).size,9)
+  const order=schedule(m.repeats)
+  assert.deepEqual(rows.map(r=>r.task),order.map(k=>k.split('-')[0]))
+  assert.equal(new Set(rows.map(r=>r.id)).size,order.length)
   const {model,effort}=rows[0]
   assert(rows.every(r=>r.model===model&&r.effort===effort))
   const manifest={...m,model,effort,created:new Date().toISOString(),digest:hash(JSON.stringify(rows))}
@@ -117,9 +148,9 @@ export function open(dir){
 
 export function summary(rows){
   const result={}
-  for(const task of ['interview','clean','full']){
+  for(const task of tasks){
     const group=rows.filter(r=>r.task===task)
-    assert.equal(group.length,3)
+    assert(group.length>0&&group.length*3===rows.length)
     const add=(metric,values)=>{
       assert(values.every(v=>v===null||Number.isFinite(v)),metric)
       const valid=values.filter(Number.isFinite)
@@ -135,7 +166,7 @@ export function summary(rows){
   return result
 }
 export function report(a,b){
-  const title=m=>[m.label,m.client,m.clientVersion,m.model,m.effort,m.commit.slice(0,8)].join(' · ')
+  const title=m=>[m.label,m.client,m.clientVersion,m.model,m.effort,m.commit.slice(0,8),'повторов на сценарий — '+m.repeats].join(' · ')
   const left=summary(a.rows),right=b&&summary(b.rows)
   const lines=['# Golden Set','',title(a.manifest)]
   if(b){
@@ -143,7 +174,7 @@ export function report(a,b){
     const changes=['suite','client','clientVersion','model','effort','rounds','repeats'].filter(k=>a.manifest[k]!==b.manifest[k])
     if(changes.length)lines.push('','**Условия различаются.** '+changes.join(', ')+'. Разницу нельзя приписать только скиллу.')
   }
-  lines.push('','Средние по трём прогонам. Доли от 0 до 1. Неопределённые значения пропущены.','',
+  lines.push('','Средние по выбранным прогонам. Доли от 0 до 1. Неопределённые значения пропущены.','',
     b?'| Метрика | A | B | B − A |':'| Метрика | Среднее |',b?'|---|---:|---:|---:|':'|---|---:|')
   const fmt=n=>n===null?'—':Number(n.toFixed(4))
   for(const [k,v] of Object.entries(left)){
@@ -154,16 +185,30 @@ export function report(a,b){
 }
 
 if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url){
-  const [, ,action,label,profile,label2,profile2]=process.argv
+  const [, ,action,label,profile,...rest]=process.argv
   const dest=target(label,profile)
-  if(action==='compare')console.log(report(open(dest),open(target(label2,profile2))))
+  if(action==='compare'){
+    assert.equal(rest.length,2)
+    console.log(report(open(dest),open(target(...rest))))
+  }
   else{
-    assert(['astra','glm'].includes(profile)&&['collect','freeze','check'].includes(action))
-    assert(!existsSync(dest),'Baseline already frozen. Use a new label.')
+    assert(['astra','glm'].includes(profile)&&['collect','freeze','check','status'].includes(action))
+    assert(!rest.length||rest.length===2&&rest[0]==='--repeats'&&/^[1-9]\d*$/.test(rest[1]),'Expected --repeats N')
+    const repeats=Number(rest[1]??1)
+    schedule(repeats)
+    if(action!=='status')assert(!existsSync(dest),'Baseline already frozen. Use a new label.')
     const dir=join(root,'.tmp/golden-series',label,profile)
-    const m=manifest(label,profile)
-    if(action==='check') console.log(m)
+    const m=action==='freeze'||action==='status'
+      ? existsSync(join(dir,'manifest.json'))?saved(dir,label,profile,repeats):null
+      : manifest(label,profile,repeats)
+    if(action==='status') console.log(m?status(dir,m):'No saved series')
+    else if(action==='check') console.log(m)
     else if(action==='collect')collect(dir,m)
-    else freeze(dir,m,dest)
+    else {
+      assert(m,'No saved series')
+      const missing=status(dir,m).filter(([,state])=>state!=='saved')
+      assert(!missing.length,'Incomplete series: '+JSON.stringify(missing))
+      freeze(dir,m,dest)
+    }
   }
 }
