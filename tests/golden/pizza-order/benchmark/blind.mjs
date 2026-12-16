@@ -1,6 +1,7 @@
 import {createHash} from 'node:crypto'
 import {mkdirSync,writeFileSync,readFileSync} from 'node:fs'
 import {args,session} from './codex.mjs'
+import {zSession,zVerify} from './zcode.mjs'
 import {createRow,accumulate} from '../../../../shared/telemetry/metrics.mjs'
 import {read} from './parse.mjs'
 
@@ -19,6 +20,11 @@ export function verify({status,error,signal,stdout,stderr}){
   if(error || signal || status!==0) throw Error('Codex did not complete successfully')
   check(stderr)
   check(stdout)
+  if(stdout.startsWith('ZCODE\n')) {
+    const data=JSON.parse(stdout.slice(6))
+    check(JSON.stringify(data))
+    return zVerify(data)
+  }
   const events=stdout.trim().split(/\r?\n/).map(line=>JSON.parse(line))
   for(const event of events) check(JSON.stringify(event))
   // Only accept one ephemeral turn and the explicit fail-closed Code Mode notice.
@@ -42,7 +48,7 @@ export function verify({status,error,signal,stdout,stderr}){
 
 
 // The only boundary between the local scenario and the isolated CLI.
-export function capture(execute=session){
+export function capture(execute=process.env.SDD_BENCH_PROFILE==='glm'?zSession:session){
   const calls=[]
   const seen=new Set()
   function ask(role,input,schema){
@@ -50,25 +56,27 @@ export function capture(execute=session){
     const start=Date.now()
     const result=execute(input,undefined,schema)
     const end=Date.now()
-    const {answer,thread}=verify(result)
+    if((execute===zSession)!==result.stdout?.startsWith('ZCODE\n')) throw Error('Unexpected client')
+    const {answer,thread,model,effort}=verify(result)
     if(seen.has(thread)) throw Error('Reused thread')
     seen.add(thread)
-    calls.push({role,start,end,inputHash:hash(input),schema,events:result.stdout})
+    calls.push({role,start,end,inputHash:hash(input),schema,events:result.stdout,
+      model:model??args[args.indexOf('--model')+1],effort:effort??'low',client:opClient(result.stdout)})
     return answer
   }
   return {ask,calls}
 }
 
+function opClient(stdout){return stdout.startsWith('ZCODE\n')?'zcode':'codex'}
 export function metrics(calls){
   const groups={}
   const seen=new Set()
-  for(const {role,start,end,events} of calls){
+  for(const {role,start,end,events,model,client,effort} of calls){
     const {usage:u,thread}=verify({events,status:0,stdout:events,stderr:''})
     if(seen.has(thread)) throw Error('Reused thread')
     seen.add(thread)
     const group=role.split('/')[0]
-    const row=groups[group]??=createRow({session:thread,client:'codex'},{role:group},
-      {id:thread,start,model:args[args.indexOf('--model')+1]},[])
+    const row=groups[group]??=createRow({session:thread,client},{role:group},{id:thread,start,model,effort},[])
     accumulate(row,{start,end,tools:[],comp:[],answer:'',req:[{time:end,input:u.input_tokens,
       cache:u.cached_input_tokens,output:u.output_tokens,reasoning:u.reasoning_output_tokens,
       total:u.input_tokens+u.output_tokens}]})
@@ -80,7 +88,7 @@ export function metrics(calls){
 }
 
 export function save(record){
-  const raw=JSON.stringify({...record,args})
+  const raw=JSON.stringify({...record,args:record.calls[0].client==='codex'?args:undefined})
   const id=hash(raw)
   mkdirSync(dir,{recursive:true})
   writeFileSync(new URL(id+'.json',dir),raw,{flag:'wx',mode:0o600})
