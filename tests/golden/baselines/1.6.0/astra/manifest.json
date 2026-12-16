@@ -1,0 +1,16 @@
+{
+  "label": "1.6.0",
+  "profile": "astra",
+  "client": "codex",
+  "clientVersion": "codex-cli 0.178.0-alpha.5",
+  "commit": "3480923f16d185935d40f30eb14f4cac1f54609e",
+  "version": "1.6.0",
+  "skills": "b0111e57d382e6275b09f33671ea6542f293afbaa0fb24700aadba9a676f07f5",
+  "suite": "b9213b44804ec2593ae5abae9cb10043237e226569933c60ba677d41277ab3de",
+  "rounds": 12,
+  "repeats": 1,
+  "model": "gpt-6.3-astra",
+  "effort": "low",
+  "created": "2026-12-16T05:34:45.415Z",
+  "digest": "a3dff7607f8e35e9b1b69c5960353488e117a57ba084740534bec9db7a4e0af7"
+}

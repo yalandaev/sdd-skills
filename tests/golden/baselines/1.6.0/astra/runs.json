@@ -1,0 +1,146 @@
+[
+  {
+    "task": "interview",
+    "id": "53457eaa369c94a6026586703a410bd3ad9ee1cc23a0d4890f5963b671f874d2",
+    "model": "gpt-6.3-astra",
+    "effort": "low",
+    "usage": {
+      "spec": {
+        "calls": 14,
+        "input": 379804,
+        "output": 19051,
+        "cached": 13824,
+        "total": 398855,
+        "peak": 30465,
+        "ms": 466076
+      },
+      "router": {
+        "calls": 12,
+        "input": 131062,
+        "output": 684,
+        "cached": 8960,
+        "total": 131746,
+        "peak": 10971,
+        "ms": 67370
+      },
+      "judge": {
+        "calls": 2,
+        "input": 52143,
+        "output": 2320,
+        "cached": 0,
+        "total": 54463,
+        "peak": 34262,
+        "ms": 56375
+      }
+    },
+    "score": {
+      "rounds": 12,
+      "questions": 46,
+      "answered": 23,
+      "possible": 26,
+      "completeness": 0.8846153846153846,
+      "relevance": 0.5,
+      "concrete": 0.9782608695652174,
+      "repeats": 1,
+      "overlap": 14,
+      "alreadyKnown": 0,
+      "premature": 4,
+      "unmatched": 4,
+      "applied": 22,
+      "retention": 0.9565217391304348,
+      "appliedOfAll": 0.8461538461538461,
+      "unsupported": 2
+    },
+    "exhausted": true
+  },
+  {
+    "task": "clean",
+    "id": "51e1ebbcdea241dd25463e90a7791a65447feb1352f012d9790e141a6ea97439",
+    "model": "gpt-6.3-astra",
+    "effort": "low",
+    "usage": {
+      "review": {
+        "calls": 4,
+        "input": 161817,
+        "output": 10727,
+        "cached": 27648,
+        "total": 172544,
+        "peak": 45351,
+        "ms": 242187
+      }
+    },
+    "score": {
+      "variant": "clean",
+      "provisional": false,
+      "tp": 0,
+      "fp": 13,
+      "fn": 0,
+      "precision": 0,
+      "recall": null,
+      "f1": null,
+      "missed": [],
+      "falseAlarms": [
+        "other",
+        "other",
+        "other",
+        "other",
+        "other",
+        "other",
+        "other",
+        "other",
+        "other",
+        "other",
+        "other",
+        "other",
+        "other"
+      ],
+      "duplicates": [],
+      "disputed": []
+    }
+  },
+  {
+    "task": "full",
+    "id": "7f2c50f18d1fb28883ebaf683624c946428fd175634d62940bf1a20d77cb4895",
+    "model": "gpt-6.3-astra",
+    "effort": "low",
+    "usage": {
+      "review": {
+        "calls": 4,
+        "input": 166362,
+        "output": 15945,
+        "cached": 29696,
+        "total": 182307,
+        "peak": 49560,
+        "ms": 338744
+      }
+    },
+    "score": {
+      "variant": "full",
+      "provisional": false,
+      "tp": 24,
+      "fp": 11,
+      "fn": 1,
+      "precision": 0.6857142857142857,
+      "recall": 0.96,
+      "f1": 0.8,
+      "missed": [
+        "D10"
+      ],
+      "falseAlarms": [
+        "other",
+        "other",
+        "other",
+        "other",
+        "other",
+        "other",
+        "other",
+        "other",
+        "other",
+        "other",
+        "other"
+      ],
+      "duplicates": [],
+      "disputed": []
+    }
+  }
+]
